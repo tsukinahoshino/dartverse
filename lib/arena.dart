@@ -1,0 +1,377 @@
+import 'dart:math';
+
+import 'x01.dart';
+
+enum Mode {
+  high('Highscore'),
+  cricket('Cricket'),
+  clock('Around the Clock'),
+  shanghai('Shanghai'),
+  singles('Singles'),
+  doubles('Doubles'),
+  triples('Triples'),
+  bull('Bull'),
+  finish('Checkout'),
+  free('Freies Training'),
+  bot('Gegen Computer'),
+  cup('K.-o.'),
+  world('WM');
+
+  const Mode(this.label);
+  final String label;
+  bool get duel => index >= bot.index;
+  bool get training => index >= singles.index && index <= free.index;
+}
+
+const levels = [
+  'Anfänger',
+  'Hobbyspieler',
+  'Fortgeschritten',
+  'Vereinsspieler',
+  'Profi',
+  'Weltklasse',
+];
+const sectors = [
+  20,
+  1,
+  18,
+  4,
+  13,
+  6,
+  10,
+  15,
+  2,
+  17,
+  3,
+  19,
+  7,
+  16,
+  8,
+  11,
+  14,
+  9,
+  12,
+  5,
+];
+bool machine(String id) => id.startsWith('cpu:');
+String botName(String id) =>
+    '${levels[int.parse(id.split(":")[1])]} #${id.split(":").last}';
+
+final _ranked = [...Rules.board]..sort((a, b) => b.value.compareTo(a.value));
+final _routes = <String, List<Hit>>{};
+List<Hit> route(Game g) {
+  final p = g.current;
+  if (p.left > 180) return [];
+  List<Hit> search(int n, int darts, bool open) {
+    final key = '${g.rules.entry}:${g.rules.exit}:$open:$n:$darts';
+    return _routes.putIfAbsent(key, () {
+      for (final h in _ranked) {
+        if (!open && !g.rules.opens(h)) continue;
+        if (n == h.value && g.rules.closes(h)) return [h];
+        if (darts > 1 && n > h.value && n - h.value <= 60 * (darts - 1)) {
+          final rest = search(n - h.value, darts - 1, true);
+          if (rest.isNotEmpty) return [h, ...rest];
+        }
+      }
+      return [];
+    });
+  }
+
+  for (var count = 1; count <= 3 - g.visit.length; count++) {
+    final r = search(p.left, count, p.open);
+    if (r.isNotEmpty) return r;
+  }
+  return [];
+}
+
+Hit aim(Game g, int skill, Random rng, double form) {
+  final p = g.current;
+  final path = route(g);
+  final target = path.isNotEmpty
+      ? path.first
+      : !p.open
+      ? Hit(20, g.rules.entry.index + 1)
+      : p.left > 100
+      ? Hit(20, 3)
+      : Hit(min(20, max(1, p.left - 40)));
+  final pressure = g.players.any((other) => other != p && other.left <= 60);
+  final factor = 1 + form - (pressure ? 0.12 : 0);
+  final chance = (target.multiplier == 1
+      ? [.34, .5, .66, .8, .91, .97]
+      : target.multiplier == 2
+      ? [.06, .12, .19, .28, .39, .5]
+      : [.035, .08, .15, .23, .33, .45])[skill];
+  if (rng.nextDouble() < chance * factor) return target;
+  if (rng.nextDouble() <
+      [.23, .16, .10, .06, .035, .015][skill] +
+          (target.multiplier == 2 ? 0.25 : 0)) {
+    return Hit(0);
+  }
+  if (target.segment == 25) {
+    return rng.nextBool() ? Hit(25) : Hit(rng.nextInt(20) + 1);
+  }
+  final index = sectors.indexOf(target.segment);
+  final adjacent =
+      target.multiplier == 1 || rng.nextDouble() < .55 - skill * .07;
+  return Hit(
+    adjacent
+        ? sectors[(index + (rng.nextBool() ? 1 : 19)) % 20]
+        : target.segment,
+    rng.nextDouble() < .06 ? 3 : 1,
+  );
+}
+
+class Arena {
+  final Mode mode;
+  final List<String> ids;
+  final int rounds, ring, legs, sets, start;
+  final bool bull;
+  late final scores = List.filled(ids.length, 0);
+  late final darts = List.filled(ids.length, 0);
+  late final marks = List.generate(ids.length, (_) => <int, int>{});
+  final hits = <Hit>[];
+  final results = <Game>[];
+  final winners = <String>[];
+  late List<String> bracket = [...ids];
+  Game? game;
+  int turn = 0, round = 1, slot = 0, remaining = 0, stage = 0;
+  bool done = false;
+  String notice = '';
+  Arena(
+    this.mode,
+    List<String> players, {
+    this.rounds = 10,
+    this.ring = 1,
+    this.bull = false,
+    this.legs = 1,
+    this.sets = 1,
+    this.start = 501,
+  }) : ids = List.unmodifiable(players) {
+    if (ids.isEmpty ||
+        ids.toSet().length != ids.length ||
+        rounds < 0 ||
+        rounds == 0 && mode != Mode.free && mode != Mode.high ||
+        rounds > 999 ||
+        ring < 1 ||
+        ring > 3 ||
+        legs < 1 ||
+        sets < 1 ||
+        start < 2 ||
+        start > 1001 ||
+        mode == Mode.shanghai && (rounds < 1 || rounds > 20) ||
+        mode == Mode.cricket && ids.length < 2 ||
+        mode == Mode.bot && ids.length != 2 ||
+        mode.index >= Mode.cup.index && ![8, 16, 32, 64].contains(ids.length) ||
+        ids.any(
+          (id) =>
+              machine(id) &&
+              (!mode.duel || !RegExp(r'^cpu:[0-5]:[0-9]+$').hasMatch(id)),
+        )) {
+      throw ArgumentError('Ungültige Spielregeln');
+    }
+    if (mode.duel) _pair();
+  }
+  void _pair() {
+    final extra = mode == Mode.world ? stage + 1 : 0;
+    game = Game(
+      Rules(
+        bracket.sublist(0, 2),
+        start: start,
+        legs: legs + extra,
+        sets: sets + extra ~/ 2,
+      ),
+    );
+    turn = ids.indexOf(bracket.first);
+  }
+
+  int get target => switch (mode) {
+    Mode.clock => scores[turn] == 20 ? 25 : scores[turn] + 1,
+    Mode.shanghai => round,
+    Mode.bull => 25,
+    Mode.finish => remaining == 0 ? 40 + (round - 1) % 81 : remaining,
+    _ => (round - 1) % 20 + 1,
+  };
+  bool get endless => mode == Mode.high || mode == Mode.free;
+  void stop() {
+    if (!endless ||
+        rounds != 0 ||
+        slot != 0 ||
+        turn != 0 ||
+        hits.isEmpty ||
+        done) {
+      throw StateError('Runde noch offen');
+    }
+    _rank();
+  }
+
+  void _rank() {
+    done = true;
+    for (final (i, s) in scores.indexed) {
+      if (s == scores.reduce(max)) winners.add(ids[i]);
+    }
+  }
+
+  void hit(Hit h) {
+    if (done) throw StateError('Beendet');
+    hits.add(h);
+    darts[turn]++;
+    notice = '';
+    final i = turn;
+    if (mode.duel) {
+      final g = game!..throwDart(h);
+      notice = g.notice;
+      if (g.winner != null) {
+        final winner = g.rules.ids[g.winner!];
+        results.add(g);
+        scores[ids.indexOf(winner)]++;
+        bracket.removeRange(0, 2);
+        bracket.add(winner);
+        if (bracket.length == 1) {
+          done = true;
+          winners.add(winner);
+          return;
+        }
+        if (bracket.length == ids.length >> (stage + 1)) {
+          stage++;
+        }
+        _pair();
+      } else {
+        turn = ids.indexOf(g.rules.ids[g.turn]);
+      }
+      return;
+    }
+    final n = h.segment, m = h.multiplier, t = target;
+    slot++;
+    switch (mode) {
+      case Mode.high:
+      case Mode.free:
+        scores[i] += h.value;
+      case Mode.cricket:
+        if (n >= 15) {
+          final count = (marks[i][n] ?? 0) + m;
+          marks[i][n] = min(3, count);
+          if (marks.any((a) => (a[n] ?? 0) < 3)) {
+            scores[i] += max(0, count - 3) * n;
+          }
+        }
+        if (marks[i].values.fold(0, (a, b) => a + b) == 21 &&
+            scores[i] == scores.reduce(max)) {
+          done = true;
+          winners.add(ids[i]);
+        }
+      case Mode.clock:
+        if (n == t && (t == 25 || m == ring)) {
+          scores[i]++;
+          if (scores[i] == (bull ? 21 : 20)) {
+            done = true;
+            winners.add(ids[i]);
+          }
+        }
+      case Mode.shanghai:
+        if (n == t) {
+          scores[i] += h.value;
+          marks[i][m] = 1;
+        }
+        if (marks[i].length == 3) {
+          done = true;
+          winners.add(ids[i]);
+          notice = 'Shanghai!';
+        }
+      case Mode.finish:
+        remaining = t - h.value;
+        if (remaining == 0 && m == 2) {
+          scores[i]++;
+          notice = 'Checkout';
+          slot = 3;
+        } else if (remaining <= 1) {
+          notice = 'Bust';
+          slot = 3;
+        }
+      case Mode.bull:
+        if (n == 25) scores[i]++;
+      case Mode.singles:
+      case Mode.doubles:
+      case Mode.triples:
+        if (n == t && m == mode.index - Mode.singles.index + 1) scores[i]++;
+      default:
+        throw StateError('Modus');
+    }
+    if (slot == 3 && !done) {
+      if (mode == Mode.shanghai) marks[i].clear();
+      remaining = 0;
+      slot = 0;
+      turn = (i + 1) % ids.length;
+      if (turn == 0) {
+        if (round == rounds && mode != Mode.clock && mode != Mode.cricket) {
+          _rank();
+        } else {
+          round++;
+        }
+      }
+    }
+  }
+
+  void auto(Random rng) {
+    var count = 0;
+    var form = 0.0;
+    while (!done && machine(ids[turn])) {
+      if (++count > 100000) throw StateError('Simulation abgebrochen');
+      if (game!.visit.isEmpty) form = rng.nextDouble() * .24 - .12;
+      hit(aim(game!, int.parse(ids[turn].split(':')[1]), rng, form));
+    }
+  }
+
+  Map<String, dynamic> get json => {
+    'mode': mode.name,
+    'ids': ids,
+    'rounds': rounds,
+    'ring': ring,
+    'bull': bull,
+    'legs': legs,
+    'sets': sets,
+    'start': start,
+    'hits': [for (final h in hits) h.json],
+    'done': done,
+  };
+  factory Arena.read(Map<String, dynamic> j) {
+    final a = Arena(
+      Mode.values.byName(j['mode']),
+      List<String>.from(j['ids']),
+      rounds: j['rounds'],
+      ring: j['ring'],
+      bull: j['bull'],
+      legs: j['legs'],
+      sets: j['sets'],
+      start: j['start'],
+    );
+    for (final h in j['hits']) {
+      a.hit(Hit(h[0], h[1]));
+    }
+    if (j['done'] == true && !a.done) a.stop();
+    if (a.done != j['done']) throw FormatException('Status');
+    return a;
+  }
+  Arena? undo() {
+    final a = Arena(
+      mode,
+      ids,
+      rounds: rounds,
+      ring: ring,
+      bull: bull,
+      legs: legs,
+      sets: sets,
+      start: start,
+    );
+    int? end;
+    for (final (i, h) in hits.indexed) {
+      if (!machine(ids[a.turn])) end = i;
+      a.hit(h);
+    }
+    if (end == null) return null;
+    return Arena.read({
+      ...json,
+      'hits': [for (final h in hits.take(end)) h.json],
+      'done': false,
+    });
+  }
+}

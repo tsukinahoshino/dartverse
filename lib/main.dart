@@ -1,3 +1,8 @@
+import 'arena.dart';
+import 'play.dart';
+import 'social.dart';
+import 'options.dart';
+import 'trends.dart';
 import 'profile.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -14,6 +19,7 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
     final db = await local.Store.open(databaseFactory, 'dartverse.db');
+    defaults.value = await db.pref('defaults');
     runApp(Dartverse(db));
   } catch (_) {
     runApp(
@@ -34,28 +40,41 @@ class Dartverse extends StatelessWidget {
   final local.Store store;
   const Dartverse(this.store, {super.key});
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'Dartverse',
-    debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      useMaterial3: true,
-      brightness: Brightness.dark,
-      colorScheme:
-          ColorScheme.fromSeed(
-            seedColor: mint,
-            brightness: Brightness.dark,
-          ).copyWith(
-            primary: mint,
-            onPrimary: const Color(0xff062820),
-            surface: panel,
-          ),
-      scaffoldBackgroundColor: const Color(0xff081221),
-      appBarTheme: const AppBarTheme(backgroundColor: Color(0xff081221)),
-      inputDecorationTheme: const InputDecorationTheme(
-        border: OutlineInputBorder(),
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: defaults,
+    builder: (context, prefs, child) => MaterialApp(
+      builder: (ctx, page) => MediaQuery(
+        data: MediaQuery.of(ctx).copyWith(
+          textScaler: prefs["large"] == true
+              ? const TextScaler.linear(1.13)
+              : MediaQuery.textScalerOf(ctx),
+        ),
+        child: page!,
       ),
+      title: 'Dartverse',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+        brightness: Brightness.dark,
+        colorScheme:
+            ColorScheme.fromSeed(
+              seedColor: mint,
+              brightness: Brightness.dark,
+            ).copyWith(
+              primary: mint,
+              onPrimary: const Color(0xff062820),
+              surface: panel,
+            ),
+        scaffoldBackgroundColor: prefs["contrast"] == true
+            ? Colors.black
+            : const Color(0xff081221),
+        appBarTheme: const AppBarTheme(backgroundColor: Color(0xff081221)),
+        inputDecorationTheme: const InputDecorationTheme(
+          border: OutlineInputBorder(),
+        ),
+      ),
+      home: Home(store),
     ),
-    home: Home(store),
   );
 }
 
@@ -144,7 +163,15 @@ class _HomeState extends State<Home> {
                   ListTile(
                     leading: avatar(p),
                     title: Text(p.name),
-                    subtitle: Text('Seit ${p.created.substring(0, 10)}'),
+                    subtitle: FutureBuilder(
+                      future: store.pref(p.id),
+                      builder: (_, snapshot) {
+                        final weight = snapshot.data?['grams'];
+                        return Text(
+                          'Seit ${p.created.substring(0, 10)}${weight == null ? "" : " · $weight g"}',
+                        );
+                      },
+                    ),
                     trailing: const Icon(Icons.edit_outlined),
                     onTap: () {
                       Navigator.pop(ctx);
@@ -255,13 +282,17 @@ class _HomeState extends State<Home> {
                         letterSpacing: 2,
                       ),
                     ),
-                    const Text(
-                      'Game on.',
+                    Text(
+                      games.any((m) => m.game.winner != null)
+                          ? 'Deine Form'
+                          : 'Game on.',
                       style: TextStyle(
                         fontSize: 36,
                         fontWeight: FontWeight.w900,
                       ),
                     ),
+                    if (games.any((m) => m.game.winner != null))
+                      FormStrip(games, list.first.id),
                     const SizedBox(height: 18),
                     FilledButton.icon(
                       onPressed: () async {
@@ -298,7 +329,9 @@ class _HomeState extends State<Home> {
                   ),
               const SizedBox(height: 16),
               for (final (title, icon) in [
+                ('Weitere Spiele', Icons.sports_score),
                 ('Statistiken', Icons.bar_chart),
+                ('Entwicklung', Icons.insights),
                 ('Profil', Icons.person_outline),
                 ('Training', Icons.track_changes),
                 ('Gegen Computer', Icons.memory),
@@ -313,25 +346,49 @@ class _HomeState extends State<Home> {
                       borderRadius: BorderRadius.circular(16),
                     ),
                     tileColor: panel,
-                    leading: Icon(icon, color: mint),
+                    leading: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: const Color(0xff203d5d),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(9),
+                        child: Icon(
+                          icon,
+                          color: title == 'Turniere' ? gold : mint,
+                        ),
+                      ),
+                    ),
                     title: Text(title),
-                    trailing: title == 'Profil' || title == 'Statistiken'
-                        ? const Icon(Icons.chevron_right)
-                        : const Text('Geplant'),
+                    trailing: const Icon(Icons.chevron_right),
                     onTap: () {
                       if (title == 'Profil' || title == 'Statistiken') {
                         profiles(title == 'Statistiken');
-                      } else {
-                        ScaffoldMessenger.of(context)
-                          ..hideCurrentSnackBar()
-                          ..showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                '$title folgt in einer späteren Version.',
-                              ),
-                            ),
-                          );
+                        return;
                       }
+                      open(switch (title) {
+                        'Entwicklung' => Trends(store, list),
+                        'Freunde' => Friends(store, list),
+                        'Einstellungen' => Options(store, list),
+                        'Training' => Lobby(
+                          store,
+                          list,
+                          Mode.values.where((m) => m.training).toList(),
+                        ),
+                        'Turniere' => Lobby(store, list, const [
+                          Mode.cup,
+                          Mode.world,
+                        ]),
+                        'Gegen Computer' => Lobby(store, list, const [
+                          Mode.bot,
+                        ]),
+                        _ => Lobby(store, list, const [
+                          Mode.high,
+                          Mode.cricket,
+                          Mode.clock,
+                          Mode.shanghai,
+                        ]),
+                      });
                     },
                   ),
                 ),
@@ -339,6 +396,60 @@ class _HomeState extends State<Home> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class FormStrip extends StatelessWidget {
+  final List<local.Match> games;
+  final String id;
+  const FormStrip(this.games, this.id, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    final recent = games
+        .where((m) => m.game.winner != null && m.game.rules.ids.contains(id))
+        .take(8)
+        .toList()
+        .reversed
+        .toList();
+    if (recent.isEmpty) return const Text('Noch keine eigenen X01-Ergebnisse');
+    final points = [
+      for (final m in recent) m.game.players[m.game.rules.ids.indexOf(id)].avg,
+    ];
+    final peak = points.fold<double>(1, (n, v) => n > v ? n : v);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Letzter Average  ·  ${points.last.toStringAsFixed(2)}',
+          style: const TextStyle(color: mint, fontWeight: FontWeight.bold),
+        ),
+        SizedBox(
+          height: 54,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              for (final (i, v) in points.indexed)
+                Expanded(
+                  child: Tooltip(
+                    message: 'Ø ${v.toStringAsFixed(2)}',
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      margin: const EdgeInsets.symmetric(horizontal: 3),
+                      height: 5 + 41 * v / peak,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(5),
+                        color: i == points.length - 1
+                            ? mint
+                            : const Color(0xff6ba5d6),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

@@ -59,7 +59,7 @@ void main() {
       await legacy.close();
       final store = await local.Store.open(databaseFactoryFfi, path);
       addTearDown(store.db.close);
-      expect(await store.db.getVersion(), 2);
+      expect(await store.db.getVersion(), 3);
       expect((await store.profiles()).length, 2);
       final live = (await store.games()).singleWhere((m) => m.id == 'live');
       live.game.throwDart(Hit(20));

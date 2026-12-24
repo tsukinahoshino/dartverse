@@ -1,3 +1,5 @@
+import 'options.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'profile.dart' show Editor;
@@ -20,6 +22,17 @@ class _SetupState extends State<Setup> {
   bool bestLegs = false, bestSets = false, rotate = true, busy = false;
   Entry entry = Entry.single;
   Exit exit = Exit.double;
+  @override
+  void initState() {
+    super.initState();
+    final d = defaults.value;
+    preset = d['start'] ?? 501;
+    legs = (d['legs'] ?? 1).toString();
+    sets = (d['sets'] ?? 1).toString();
+    entry = Entry.values[d['entry'] ?? 0];
+    exit = Exit.values[d['exit'] ?? 1];
+  }
+
   Widget choice<T>(
     String title,
     T selected,

@@ -5,6 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import 'palette.dart' show mint, gold, panel;
 import 'store.dart' as local;
 import 'x01.dart';
+import 'arena.dart';
+import 'announcements.dart';
+import 'board.dart';
+import 'social.dart';
 
 Widget summary(Map<String, int> t) {
   String ratio(int multiplier, String n, String d) =>
@@ -65,6 +69,10 @@ class _ScoreState extends State<Score> {
       final next = saved.withGame(g);
       await widget.store.save(next);
       saved = next;
+      if (hit != null) {
+        // Optional media failures must never roll back a committed score.
+        await announcements.afterDart(g).catchError((Object _) {});
+      }
       if (mounted &&
           scroll.hasClients &&
           (g.winner != null || old.winner != null)) {
@@ -169,6 +177,17 @@ class _ScoreState extends State<Score> {
             },
           ),
           actions: [
+            if (g.winner == null)
+              IconButton(
+                tooltip: 'Kamera · manuell',
+                icon: const Icon(Icons.camera_alt_outlined),
+                onPressed: busy
+                    ? null
+                    : () async {
+                        final hit = await board(context);
+                        if (mounted && hit != null) await play(hit);
+                      },
+              ),
             IconButton(
               tooltip: 'Aufnahmen',
               icon: const Icon(Icons.history),
@@ -226,6 +245,24 @@ class _ScoreState extends State<Score> {
                 ),
                 children: [
                   if (g.winner != null) ...[
+                    TextButton.icon(
+                      icon: const Icon(Icons.verified_outlined),
+                      label: const Text('Lokal signieren'),
+                      onPressed: busy
+                          ? null
+                          : () async {
+                              String msg = 'Lokale Signatur gespeichert';
+                              try {
+                                await signResult(widget.store, saved);
+                              } catch (_) {
+                                msg = 'Signatur nicht verfügbar. Hauptprofil und Geräteschlüssel erforderlich.';
+                              }
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context)
+                                    .showSnackBar(SnackBar(content: Text(msg)));
+                              }
+                            },
+                    ),
                     const Icon(Icons.emoji_events, color: gold, size: 60),
                     Text(
                       '${widget.names[g.winner!]} gewinnt',
@@ -293,6 +330,14 @@ class _ScoreState extends State<Score> {
                               fontWeight: FontWeight.bold,
                             ),
                           ),
+                          if (route(g).isNotEmpty)
+                            Text(
+                              'Finish · ${route(g).map((h) => h.label).join(" → ")}',
+                              style: const TextStyle(
+                                color: mint,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
                         ],
                       ),
                     ),

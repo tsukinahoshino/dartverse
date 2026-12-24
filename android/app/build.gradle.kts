@@ -15,7 +15,6 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "io.dartverse.dartverse"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -29,11 +28,19 @@ android {
         versionName = flutter.versionName
     }
 
+    val signing = listOf("DV_STORE_FILE","DV_STORE_PASSWORD","DV_KEY_ALIAS","DV_KEY_PASSWORD").map { System.getenv(it) }
+    require(signing.all { it.isNullOrBlank() } || signing.all { !it.isNullOrBlank() }) { "Incomplete release signing credentials" }
+    val production = if (!signing[0].isNullOrBlank()) signingConfigs.create("production") {
+        storeFile = file(signing[0]!!)
+        storePassword = signing[1]
+        keyAlias = signing[2]
+        keyPassword = signing[3]
+    } else null
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = production
+            isMinifyEnabled = true
+            isShrinkResources = true
         }
     }
 }

@@ -1,0 +1,22 @@
+# Änderungen
+
+## 1.0.0+2 – in Prüfung, unveröffentlicht
+
+Basis ist der stabilisierte X01-Stand af706e5 aus PR #1.
+
+- X01 erhält regelabhängige Checkout-Vorschläge, eine Formanzeige und lokale Ergebnissignaturen für Partien mit dem Hauptprofil.
+- Highscore, Cricket, Around the Clock, Shanghai und sechs Trainingsarten mit Verlauf, Undo und Wiederaufnahme.
+- Sechs simulierte Bot-Stärken, K.-o.-Felder mit 8 bis 64 Teilnehmern sowie WM mit steigenden Leg- und Setzielen.
+- Lokale QR-Freundesprofile, gemeinsame X01-Ergebnisse, Rangliste, Zeitraum- und Modusfilter sowie persönliche Bestwerte.
+- SQLite v3 ergänzt die vorhandenen Tabellen um Partien, Einstellungen, Freunde und Signaturen. Ergänzender JSON-Import validiert Würfe und berechnet Ergebnisse aus dem Verlauf.
+- Manuelle Kamerakalibrierung und Trefferprojektion. Keine automatische Treffererkennung.
+- Release-Build ohne Debug-Schlüssel, mit Ressourcenoptimierung und optionaler Produktionssignierung. Keine Internet-, Mikrofon- oder allgemeinen Speicherrechte im geprüften Android-Release-Manifest.
+- Tests unter Windows umfassen Spiellogik, Bot-Simulationen, Turnierbaum, Replay, SQLite-Migration und Import, QR-Signaturen, Geometrie und Widget-Layouts.
+
+### Noch offen
+
+Original-Branding und Android-Signierung sind Freigabeblocker. Reale Geräte, Kamera-Genauigkeit, native QR- und Schlüsselbundfunktionen und iOS müssen noch geprüft werden. Der Gerätetest liegt unter `integration_test/device_test.dart`. Sprachaufnahmen fehlen, die Ausgabe ist deaktiviert. Kein Server oder Online-Abgleich.
+
+## 0.1.0+1 – Entwicklung
+
+Flutter-Grundprojekt, lokale Profile, SQLite v1 und v2, X01 mit Aufnahmeverlauf, Statistiken und Revisionsschutz.

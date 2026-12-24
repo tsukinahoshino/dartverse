@@ -2,7 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>NSPhotoLibraryUsageDescription</key><string>Wähle ein Bild für dein lokales Spielerprofil.</string><key>CADisableMinimumFrameDurationOnPhone</key>
+	<key>NSCameraUsageDescription</key><string>QR-Codes lesen und Dartboard lokal kalibrieren.</string>
+    <key>NSPhotoLibraryUsageDescription</key><string>Wähle ein Bild für dein lokales Spielerprofil.</string><key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
