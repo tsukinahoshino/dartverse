@@ -14,7 +14,15 @@ abstract interface class ResultRelay {
 }
 
 final algorithm = Ed25519();
-Future<SimpleKeyPair> deviceKey(String id) async {
+final _loadingKeys = <String, Future<SimpleKeyPair>>{};
+Future<SimpleKeyPair> deviceKey(String id) => _loadingKeys.putIfAbsent(
+  id,
+  () => _loadKey(id).whenComplete(() {
+    _loadingKeys.remove(id);
+  }),
+);
+
+Future<SimpleKeyPair> _loadKey(String id) async {
   const storage = FlutterSecureStorage();
   final label = 'dv-sign-v1-$id';
   final saved = await storage.read(key: label);
@@ -64,13 +72,15 @@ Future<void> signResult(local.Store store, local.Match match) async {
   final owner = (await store.profiles()).first;
   if (!g.rules.ids.contains(owner.id)) throw StateError('Hauptprofil fehlt');
   final key = await deviceKey(owner.id);
+  final hits = [for (final h in g.history) h.json];
+  final winner = g.rules.ids[g.winner!];
   final payload = await signData(key, {
     'type': 'dartverse/result/1',
     'id': match.id,
     'owner': owner.id,
     'rules': g.rules.json,
-    'hits': [for (final h in g.history) h.json],
-    'winner': g.rules.ids[g.winner!],
+    'hits': hits,
+    'winner': winner,
   });
   await store.db.transaction((tx) async {
     final rows = await tx.query(
@@ -78,7 +88,12 @@ Future<void> signResult(local.Store store, local.Match match) async {
       where: 'id=? AND revision=? AND winner IS NOT NULL',
       whereArgs: [match.id, match.revision],
     );
-    if (rows.isEmpty) throw StateError('Veraltet');
+    if (rows.isEmpty ||
+        rows.single['winner'] != winner ||
+        rows.single['rules'] != jsonEncode(g.rules.json) ||
+        rows.single['hits'] != jsonEncode(hits)) {
+      throw StateError('Veraltet');
+    }
     await tx.delete('signatures', where: 'game=?', whereArgs: [match.id]);
     await tx.insert('signatures', {'game': match.id, 'payload': payload});
   });
@@ -105,7 +120,10 @@ class _FriendsState extends State<Friends> {
           body: MobileScanner(
             onDetect: (capture) {
               final value = capture.barcodes.firstOrNull?.rawValue;
-              if (!read && value != null) {
+              if (!read &&
+                  value != null &&
+                  ctx.mounted &&
+                  ModalRoute.of(ctx)?.isCurrent == true) {
                 read = true;
                 Navigator.pop(ctx, value);
               }

@@ -348,8 +348,27 @@ class _PlayState extends State<Play> {
                 onPressed: busy
                     ? null
                     : () async {
-                        final h = await board(context);
-                        if (mounted && h != null) await change(h: h);
+                        var revision = s.version;
+                        final visits = a.game?.visits.length;
+                        await board(context, widget.store, (hit) async {
+                          if (!mounted ||
+                              busy ||
+                              s.version != revision ||
+                              s.arena.done) {
+                            return Receipt.failed;
+                          }
+                          await change(h: hit);
+                          if (s.version != revision + 1) return Receipt.failed;
+                          revision = s.version;
+                          final next = s.arena;
+                          final end =
+                              next.done ||
+                              (next.game == null
+                                  ? next.slot == 0
+                                  : next.results.length != a.results.length ||
+                                        next.game!.visits.length != visits);
+                          return end ? Receipt.end : Receipt.next;
+                        });
                       },
               ),
             if (!widget.session.arena.done)

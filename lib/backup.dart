@@ -26,15 +26,16 @@ extension Backup on Store {
           'sessions': await tx.query('sessions'),
           'preferences': [
             for (final row in await tx.query('preferences'))
-              {
-                ...row,
-                'payload': jsonEncode(
-                  decodePreference(
-                    row['id'] as String,
-                    row['payload'] as String,
+              if (!(row['id'] as String).startsWith('camera/'))
+                {
+                  ...row,
+                  'payload': jsonEncode(
+                    decodePreference(
+                      row['id'] as String,
+                      row['payload'] as String,
+                    ),
                   ),
-                ),
-              },
+                },
           ],
         }),
       ),

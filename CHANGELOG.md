@@ -11,7 +11,8 @@ Basis ist der stabilisierte X01-Stand af706e5 aus PR #1.
 - Sechs simulierte Bot-Stärken, K.-o.-Felder mit 8 bis 64 Teilnehmern sowie WM mit steigenden Leg- und Setzielen.
 - Lokale QR-Freundesprofile, gemeinsame X01-Ergebnisse, Rangliste, Zeitraum- und Modusfilter sowie persönliche Bestwerte.
 - SQLite v3 ergänzt die vorhandenen Tabellen um Partien, Einstellungen, Freunde und Signaturen. Ergänzender JSON-Import validiert Würfe und berechnet Ergebnisse aus dem Verlauf.
-- Manuelle Kamerakalibrierung und Trefferprojektion. Keine automatische Treffererkennung.
+- Experimentelles Kamera-Scoring mit Ringsuche, Vierpunktkalibrierung, lokaler Bilderkennung, Korrektur und optionaler automatischer Buchung. Die Prüfung am echten Board steht aus.
+- Gleichzeitige Zugriffe auf denselben Identitätsschlüssel werden gebündelt. Die Ergebnissignatur wird vor dem Speichern mit dem Spielstand abgeglichen.
 - Release-Build ohne Debug-Schlüssel, mit Ressourcenoptimierung und optionaler Produktionssignierung. Keine Internet-, Mikrofon- oder allgemeinen Speicherrechte im geprüften Android-Release-Manifest.
 - Tests unter Windows umfassen Spiellogik, Bot-Simulationen, Turnierbaum, Replay, SQLite-Migration und Import, QR-Signaturen, Geometrie und Widget-Layouts.
 - Original-Logo für Android, iOS und den Startseitenkopf integriert. Plattform-Icons lassen sich aus der Originaldatei neu erzeugen.

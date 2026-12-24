@@ -179,13 +179,30 @@ class _ScoreState extends State<Score> {
           actions: [
             if (g.winner == null)
               IconButton(
-                tooltip: 'Kamera · manuell',
+                tooltip: 'Kamera-Scoring',
                 icon: const Icon(Icons.camera_alt_outlined),
                 onPressed: busy
                     ? null
                     : () async {
-                        final hit = await board(context);
-                        if (mounted && hit != null) await play(hit);
+                        var revision = saved.revision;
+                        final visits = g.visits.length;
+                        await board(context, widget.store, (hit) async {
+                          if (!mounted ||
+                              busy ||
+                              saved.revision != revision ||
+                              g.visits.length != visits ||
+                              g.winner != null) {
+                            return Receipt.failed;
+                          }
+                          await play(hit);
+                          if (saved.revision != revision + 1) {
+                            return Receipt.failed;
+                          }
+                          revision = saved.revision;
+                          return g.visits.length != visits
+                              ? Receipt.end
+                              : Receipt.next;
+                        });
                       },
               ),
             IconButton(

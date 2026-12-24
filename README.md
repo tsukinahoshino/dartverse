@@ -16,8 +16,21 @@ Das erste Profil ist das Hauptprofil. Unter **Profil** Namen und Bilder pflegen.
 - Offene X01-Matches erscheinen auf der Startseite. Andere Partien und Turniere stehen in ihrem jeweiligen Menü. Undo entfernt den letzten menschlichen Dart samt nachfolgenden Bot-Antworten. Nach Verlassen der Ergebnisansicht ist der Verlauf schreibgeschützt.
 - **Statistiken** zeigt lokale X01-Ergebnisse. **Entwicklung** filtert nach Person, Modus und Zeitraum und zeichnet den Verlauf. Drei-Dart-Average ist dreimal die Punktesumme geteilt durch die tatsächliche Dartzahl. First 9 berücksichtigt die ersten bis zu neun Darts pro Person und Leg. 100+, 140+ und 180 überlappen. Jeder Dart mit einer legalen Ein-Dart-Chance gilt als Versuch, auch ein Miss. Die Quote ist der Anteil gewonnener Legs an diesen Chancen.
 - **Freunde** erzeugt eine lokale, signierte QR-Identität für das Hauptprofil. Vor dem Verknüpfen die ID persönlich vergleichen. Die Rangliste nutzt gemeinsame lokale X01-Partien. Verknüpfungen lassen sich ohne Löschen des Profils lösen. Abgeschlossene X01-Partien mit Hauptprofil lassen sich lokal mit Ed25519 signieren. Die Signatur bestätigt nur einen Geräteschlüssel, keine Zustimmung des Gegners. Kein Relay ist angebunden.
-- **Kamera** ist experimentell. Gerät frontal fixieren, Bullseye und Außenkante der Doppel-20 markieren, dann die Dartspitze antippen. Vor Übernahme durch erneutes Tippen korrigieren. Bei Bewegung neu kalibrieren. Keine automatische Bilderkennung und keine überprüfte Genauigkeit auf echten Boards. Keine Bilder werden von diesem Modus gespeichert.
+- **Kamera** erkennt Veränderungen am Board lokal. Die Erkennung ist experimentell und bisher nur mit synthetischen Bildern geprüft. Siehe [Kameratest](#kameratest).
 - Ansagen bleiben deaktiviert. Für die vorbereitete Schnittstelle in `lib/announcements.dart` fehlen die freigegebenen Originalaufnahmen und ein konkreter Wiedergabeadapter.
+
+## Kameratest
+
+1. Smartphone im Hochformat auf einer festen Halterung außerhalb des Wurfbereichs aufstellen. Das gesamte Board mit der 20 oben muss sichtbar sein. Blendung und bewegte Schatten vermeiden.
+2. Im Spiel die Kamera öffnen. Bei Bedarf die Kamera wechseln. **Ring suchen** schätzt die Lage anhand der roten und grünen Doppel. Die 20 wird anhand der ungefähren Ausrichtung angenommen. Die App liest keine Ziffern.
+3. Raster prüfen. Die Außenkante von D20, D6, D3 und D11 jeweils in der Mitte des Feldes markieren. Einzelne Punkte über die D-Schaltflächen nachjustieren. Bull und Ringe müssen mit dem Raster übereinstimmen. Bei starker Verzerrung frontaler ausrichten.
+4. **Raster bestätigen** nimmt den aktuellen Zustand als Referenz. Erst dann werfen. Vor dem nächsten Dart die Buchung abwarten. Stecken gebliebene Darts während der Aufnahme im Board lassen.
+5. Den Vorschlag prüfen und bei Bedarf auf die tatsächliche Spitze tippen. Fehlalarme verwerfen. Bei verdeckten Darts oder nicht sichtbaren Fehlwürfen zur normalen Eingabe zurückkehren. Bereits gebuchte Darts lassen sich im Spiel mit Undo zurücknehmen.
+6. **Automatisch buchen** ist anfangs aus. Die Option verlangt mehrere stabile Bilder, eine erkennbare schmale Spitze, Abstand zu bisherigen Treffern und Feldgrenzen sowie weitere 1,8 Sekunden ohne wesentliche Änderung. Enge Doppel und Triple sowie Miss erfordern Bestätigung. Nach Bewegung der Kamera neu kalibrieren.
+
+Die App wertet höchstens zehn Bilder pro Sekunde aus. Ein Helligkeitsvergleich, zusammenhängende Pixelgruppen und deren Hauptachse liefern einen Vorschlag. Ein einzelnes Kamerabild liefert keine Tiefeninformation. Schatten, Hände, verdeckte Spitzen und herausgezogene Darts können Fehlmeldungen verursachen. Die Kriterien sind Heuristiken, keine gemessenen Wahrscheinlichkeiten. Nur die Kalibrierpunkte werden gerätebezogen in SQLite gespeichert und beim Export ausgelassen. Bilder bleiben im Arbeitsspeicher.
+
+Vor Freigabe auf Hardware die Orientierung jeder Kamera, Berechtigungswechsel, Pause und Rückkehr, Wechsel zwischen manueller Eingabe und Kamera sowie drei aufeinanderfolgende Darts prüfen. Bei frontaler und schräger Sicht, verschiedenen Lichtverhältnissen und eng gruppierten Darts Sollfeld, Vorschlag, Fehlbuchungen, Mehrfachzählungen, ausgelassene Treffer und Verzögerung protokollieren. Auch Leerlauf ohne Wurf, Entnahme, Bust, Checkout und Neustart prüfen. CPU, Speicher und Akku über mehrere Legs messen.
 
 ## Lokale Daten
 
@@ -66,5 +79,6 @@ Die Originaldatei liegt unter `assets/branding/app-icon-original.png`. Daraus st
 - `lib/x01.dart`, `arena.dart` – Regeln, Checkout-Suche, Bots und Turnierfortschritt
 - `lib/store.dart`, `backup.dart` – SQLite, Revisionen, Migration und Datentransfer
 - `lib/main.dart`, `setup.dart`, `score.dart`, `play.dart`, `profile.dart`, `trends.dart`, `options.dart` – Oberfläche und Statistiken
-- `lib/board.dart`, `social.dart`, `announcements.dart` – Kamera, lokale Identitäten und optionale Ansagen
+- `lib/board.dart`, `capture.dart`, `vision.dart` – Kamerabedienung, Bildformate, Kalibrierung und Treffererkennung
+- `lib/social.dart`, `announcements.dart` – lokale Identitäten und optionale Ansagen
 - `test/`, `integration_test/` – automatisierte Prüfungen und separater Gerätetest
