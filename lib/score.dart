@@ -1,0 +1,305 @@
+import 'dart:math';
+
+import 'package:material_ui/material_ui.dart';
+
+import 'palette.dart' show mint, gold, panel;
+import 'store.dart' as local;
+import 'x01.dart';
+
+Widget summary(Map<String, int> t) {
+  String ratio(int multiplier, String n, String d) =>
+      (multiplier * t[n]! / max(1, t[d]!)).toStringAsFixed(1);
+  return Padding(
+    padding: const EdgeInsets.all(14),
+    child: Text(
+      'Ø 3   ${ratio(3, "points", "darts")}     First 9   ${ratio(3, "nine", "nineDarts")}     Darts   ${t["darts"]}\nCheckout   ${t["wins"]}/${t["tries"]}  ·  ${ratio(100, "wins", "tries")}%\n100+   ${t["100"]}     140+   ${t["140"]}     180   ${t["180"]}\nLegs   ${t["wins"]}     Matches gewonnen   ${t["matches"]}',
+      style: const TextStyle(height: 1.75),
+    ),
+  );
+}
+
+class Score extends StatefulWidget {
+  final local.Store store;
+  final local.Match match;
+  final List<String> names;
+  final bool archive;
+  const Score(
+    this.store,
+    this.match,
+    this.names, {
+    this.archive = false,
+    super.key,
+  });
+  @override
+  State<Score> createState() => _ScoreState();
+}
+
+class _ScoreState extends State<Score> {
+  late Game g = widget.match.game;
+  int mult = 1;
+  bool busy = false;
+  Future<void> play([Hit? hit]) async {
+    if (busy) {
+      return;
+    }
+    final old = g;
+    final length = g.history.length;
+    setState(() {
+      busy = true;
+      mult = 1;
+      if (hit == null) {
+        g = g.undo();
+      } else {
+        g.throwDart(hit);
+      }
+    });
+    try {
+      await widget.store.save(widget.match.withGame(g));
+    } catch (_) {
+      if (mounted) {
+        g = Game(old.rules, old.history.take(length));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Speichern fehlgeschlagen · Eingabe zurückgenommen'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => busy = false);
+      }
+    }
+  }
+
+  Widget key(String label, Hit h) => Expanded(
+    child: Padding(
+      padding: const EdgeInsets.all(2),
+      child: FilledButton.tonal(
+        style: FilledButton.styleFrom(
+          padding: EdgeInsets.zero,
+          minimumSize: const Size(0, 48),
+          backgroundColor: panel,
+          foregroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+        onPressed: () => play(h),
+        child: Text(
+          label,
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+        ),
+      ),
+    ),
+  );
+  @override
+  Widget build(BuildContext context) {
+    final r = g.rules, p = g.current;
+    return PopScope(
+      canPop: !busy,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text('${r.start} · ${r.exit.name} out'),
+          actions: [
+            IconButton(
+              tooltip: 'Aufnahmen',
+              icon: const Icon(Icons.history),
+              onPressed: () {
+                showModalBottomSheet<void>(
+                  context: context,
+                  builder: (_) => SafeArea(
+                    child: ListView(
+                      children: [
+                        const ListTile(
+                          title: Text('Aufnahmen · neueste zuerst'),
+                        ),
+                        if (g.visits.isEmpty)
+                          const ListTile(
+                            title: Text('Noch keine vollständige Aufnahme'),
+                          ),
+                        for (final v in g.visits.reversed)
+                          ListTile(
+                            title: Text(widget.names[v.player]),
+                            subtitle: Text(
+                              v.darts.map((d) => d.label).join('  ·  '),
+                            ),
+                            trailing: Text(
+                              v.bust
+                                  ? 'Bust · 0'
+                                  : v.checkout
+                                  ? 'Checkout · ${v.score}'
+                                  : '${v.score}',
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+            if (!widget.archive)
+              IconButton(
+                tooltip: 'Undo',
+                onPressed: busy || g.history.isEmpty ? null : () => play(),
+                icon: const Icon(Icons.undo),
+              ),
+          ],
+        ),
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: ListView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                children: [
+                  if (g.winner != null) ...[
+                    const Icon(Icons.emoji_events, color: gold, size: 60),
+                    Text(
+                      '${widget.names[g.winner!]} gewinnt',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                    Text(
+                      'Checkout · ${g.history.last.label}',
+                      textAlign: TextAlign.center,
+                    ),
+                  ] else ...[
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(22),
+                        gradient: const LinearGradient(
+                          colors: [Color(0xff214b71), panel],
+                        ),
+                      ),
+                      child: Column(
+                        children: [
+                          Text(
+                            '${widget.names[g.turn]}   •   ${p.open ? "Am Wurf" : "${r.entry.name} in"}',
+                            style: const TextStyle(
+                              color: mint,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 18,
+                            ),
+                          ),
+                          FittedBox(
+                            child: Text(
+                              '${p.left}',
+                              style: const TextStyle(
+                                fontSize: 72,
+                                height: 1.1,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            'Ø ${p.avg.toStringAsFixed(2)}   ·   ${p.totals["darts"]} Darts   ·   Letzte ${p.last ?? "–"}',
+                          ),
+                          Text(
+                            g.notice.isNotEmpty
+                                ? '${widget.names[g.previous]} · ${g.notice}'
+                                : g.visit.isEmpty
+                                ? 'Dart 1 von 3'
+                                : g.visit.map((h) => h.label).join('     '),
+                            style: const TextStyle(
+                              color: gold,
+                              fontSize: 17,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                  Text(
+                    'In ${r.entry.name}  ·  Ziel ${r.legTarget} Legs / ${r.setTarget} Sets${r.grams == null ? "" : "  ·  ${r.grams} g"}',
+                  ),
+                  for (final (i, player) in g.players.indexed) ...[
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              widget.names[i],
+                              style: TextStyle(
+                                color: i == g.turn ? mint : Colors.white,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '${player.legs} L   ${player.sets} S     ${player.left}',
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (g.winner != null) summary(player.totals),
+                  ],
+                  if (g.winner != null)
+                    FilledButton(
+                      onPressed: busy ? null : () => Navigator.pop(context),
+                      child: const Text('Zur Startseite'),
+                    )
+                  else
+                    AbsorbPointer(
+                      absorbing: busy,
+                      child: Column(
+                        children: [
+                          Row(
+                            children: [
+                              for (var m = 1; m <= 3; m++)
+                                Expanded(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(2),
+                                    child: ChoiceChip(
+                                      showCheckmark: false,
+                                      selectedColor: mint,
+                                      labelStyle: TextStyle(
+                                        color: mult == m
+                                            ? Colors.black
+                                            : Colors.white,
+                                      ),
+                                      label: Center(
+                                        child: Text(
+                                          ['', 'Single', 'Double', 'Triple'][m],
+                                        ),
+                                      ),
+                                      selected: mult == m,
+                                      onSelected: (_) =>
+                                          setState(() => mult = m),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          for (var start = 1; start <= 20; start += 5)
+                            Row(
+                              children: [
+                                for (var n = start; n < start + 5; n++)
+                                  key('$n', Hit(n, mult)),
+                              ],
+                            ),
+                          Row(
+                            children: [
+                              key('Miss', Hit(0)),
+                              key('Bull 25', Hit(25)),
+                              key('Bull 50', Hit(25, 2)),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
