@@ -241,9 +241,29 @@ class _HomeState extends State<Home> {
     }
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          'DARTVERSE',
-          style: TextStyle(letterSpacing: 3, fontWeight: FontWeight.w900),
+        title: Row(
+          children: [
+            ExcludeSemantics(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.asset(
+                  'assets/branding/app-icon-1024.png',
+                  width: 36,
+                  height: 36,
+                  cacheWidth: 108,
+                  fit: BoxFit.cover,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            const Flexible(
+              child: Text(
+                'DARTVERSE',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(letterSpacing: 3, fontWeight: FontWeight.w900),
+              ),
+            ),
+          ],
         ),
         actions: [
           Padding(

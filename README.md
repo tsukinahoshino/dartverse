@@ -2,7 +2,7 @@
 
 Lokale Darts-App mit Flutter für Android und iOS. Kostenlos, ohne Konto, Werbung oder Synchronisierungsdienst. Lizenz [AGPL-3.0](LICENSE).
 
-**Entwicklungsstand vor Freigabe.** Das Original-Logo, die produktive Android-Signierung und die Geräteabnahme fehlen. Eine unsignierte APK lässt sich nicht installieren. Keine bestehende Installation zur Fehlerbehebung löschen. Beim Wechsel vom Debug-Schlüssel auf einen anderen Schlüssel akzeptiert Android kein direktes Update. Vor einem Installationswechsel lokal exportieren und die Wiederherstellung getrennt testen.
+**Entwicklungsstand vor Freigabe.** Das Original-Logo ist integriert. Die produktive Android-Signierung und die Geräteabnahme fehlen. Eine unsignierte APK lässt sich nicht installieren. Keine bestehende Installation zur Fehlerbehebung löschen. Beim Wechsel vom Debug-Schlüssel auf einen anderen Schlüssel akzeptiert Android kein direktes Update. Vor einem Installationswechsel lokal exportieren und die Wiederherstellung getrennt testen.
 
 ## Spielen
 
@@ -57,7 +57,7 @@ Vor Installation den Zertifikatsfingerabdruck mit dem freigegebenen Fingerabdruc
 
 Auf einem Mac mit Xcode nach `flutter pub get` zuerst `flutter build ios --simulator` ausführen. Kamera, Fotoauswahl, Schlüsselbund, QR-Scanner und Dateiauswahl zusätzlich auf Hardware testen. Unter Windows nicht verifiziert.
 
-Das vereinfachte Original fehlt. Benötigt wird ein quadratisches PNG mit mindestens 1024 × 1024 Pixeln, metallischem D, Goldkontur, vollständigem Dart und großem dunkelblauem Flight. Für das adaptive Icon sind getrennte Ebenen hilfreich. Android referenziert vorerst kein Launcher-Logo. Vor Freigabe die Flutter-Vorlagen durch die Originalexporte ersetzen, den adaptiven Vordergrund mit ausreichendem Rand einrichten und runde sowie abgerundete Masken prüfen. Die iOS-Vorlagen in `ios/Runner/Assets.xcassets/AppIcon.appiconset` sind ebenfalls noch zu ersetzen.
+Die Originaldatei liegt unter `assets/branding/app-icon-original.png`. Daraus stammen das 1024-Pixel-Master, die Android-Launcher- und Adaptive-Icons sowie die iOS-Icon-Dateien. Die App verwendet das Master auch im Kopf der Startseite. Unter Windows lassen sich die Exporte mit `./tools/Generate-AppIcons.ps1` neu erzeugen. Das adaptive Icon hält die Grafik innerhalb des sicheren Bereichs und verwendet eine separate Hintergrundfarbe. Runde und abgerundete Launcher-Masken sowie die iOS-Icons müssen vor der Freigabe auf Geräten geprüft werden.
 
 ## Struktur
 

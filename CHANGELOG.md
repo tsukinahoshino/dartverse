@@ -12,10 +12,11 @@ Basis ist der stabilisierte X01-Stand af706e5 aus PR #1.
 - Manuelle Kamerakalibrierung und Trefferprojektion. Keine automatische Treffererkennung.
 - Release-Build ohne Debug-Schlüssel, mit Ressourcenoptimierung und optionaler Produktionssignierung. Keine Internet-, Mikrofon- oder allgemeinen Speicherrechte im geprüften Android-Release-Manifest.
 - Tests unter Windows umfassen Spiellogik, Bot-Simulationen, Turnierbaum, Replay, SQLite-Migration und Import, QR-Signaturen, Geometrie und Widget-Layouts.
+- Original-Logo für Android, iOS und den Startseitenkopf integriert. Plattform-Icons lassen sich aus der Originaldatei neu erzeugen.
 
 ### Noch offen
 
-Original-Branding und Android-Signierung sind Freigabeblocker. Reale Geräte, Kamera-Genauigkeit, native QR- und Schlüsselbundfunktionen und iOS müssen noch geprüft werden. Der Gerätetest liegt unter `integration_test/device_test.dart`. Sprachaufnahmen fehlen, die Ausgabe ist deaktiviert. Kein Server oder Online-Abgleich.
+Die Android-Produktionssignierung ist ein Freigabeblocker. Reale Geräte, Launcher-Masken, Kamera-Genauigkeit, native QR- und Schlüsselbundfunktionen und iOS müssen noch geprüft werden. Der Gerätetest liegt unter `integration_test/device_test.dart`. Sprachaufnahmen fehlen, die Ausgabe ist deaktiviert. Kein Server oder Online-Abgleich.
 
 ## 0.1.0+1 – Entwicklung
 
