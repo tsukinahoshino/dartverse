@@ -189,6 +189,52 @@ void main() {
       expect(Arena.read(a.json).winners, a.winners);
     });
   }
+  test('repeated undo after restore removes each following bot visit', () {
+    final game = Arena(Mode.bot, ['human', 'cpu:3:1']);
+    final rng = Random(23);
+    for (var i = 0; i < 2; i++) {
+      for (var dart = 0; dart < 3; dart++) {
+        game.hit(Hit(20));
+      }
+      game.auto(rng);
+    }
+    var restored = Arena.read(jsonDecode(jsonEncode(game.json)));
+    expect(restored.hits, hasLength(12));
+    for (final count in [8, 7, 6, 2, 1, 0]) {
+      restored = restored.undo()!;
+      expect(restored.hits, hasLength(count));
+      expect(restored.turn, 0);
+      expect(
+        restored.game!.current.left,
+        501 - 20 * (count >= 6 ? count - 3 : count),
+      );
+    }
+    expect(restored.canUndo, isFalse);
+    expect(restored.undo(), isNull);
+  });
+  test('long WM reaches the human even after 100000 bot darts', () {
+    final a = Arena(
+      Mode.world,
+      [for (var i = 0; i < 31; i++) 'cpu:0:$i', 'human'],
+      start: 701,
+      legs: 7,
+      sets: 5,
+    );
+    a.auto(Random(42));
+    expect(a.hits.length, greaterThan(100000));
+    expect(a.ids[a.turn], 'human');
+    expect(a.results, hasLength(15));
+    final restored = Arena.read(a.json);
+    expect(restored.turn, a.turn);
+    expect(restored.scores, a.scores);
+    expect(restored.undo(), isNull);
+    expect(restored.canUndo, isFalse);
+    restored.hit(Hit(20));
+    expect(restored.canUndo, isTrue);
+    final previous = restored.undo()!;
+    expect(previous.canUndo, isFalse);
+    expect(previous.hits.length, a.hits.length);
+  });
   test('WM raises leg and set targets', () {
     final a = Arena(
       Mode.world,
@@ -255,9 +301,40 @@ void main() {
       throwsA(anything),
     );
     expect(await target.profiles(), isEmpty);
+    final settings = {
+      'start': 501,
+      'entry': 0,
+      'exit': 1,
+      'legs': 1,
+      'sets': 1,
+      'large': false,
+      'contrast': false,
+    };
+    for (final key in ['start', 'legs', 'sets', 'entry', 'exit']) {
+      final invalid = jsonDecode(utf8.decode(bytes));
+      invalid['preferences'] = [
+        {
+          'id': 'defaults',
+          'payload': jsonEncode({
+            ...settings,
+            key: (settings[key] as int).toDouble(),
+          }),
+        },
+      ];
+      await expectLater(
+        target.restore(utf8.encode(jsonEncode(invalid))),
+        throwsFormatException,
+      );
+      expect(await target.profiles(), isEmpty);
+    }
     await target.restore(bytes);
     await target.restore(bytes);
     expect((await target.sessions()).single.arena.game!.current.left, 471);
     expect((await target.stats(ids.first))['matches'], 1);
+    await db.put('defaults', {...settings, 'start': 501.0, 'legs': 2.0});
+    expect((await db.pref('defaults'))['start'], isA<int>());
+    await target.restore(await db.exportData());
+    expect((await target.pref('defaults'))['legs'], isA<int>());
+    expect((await target.pref('defaults'))['legs'], 2);
   });
 }

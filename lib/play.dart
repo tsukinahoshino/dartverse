@@ -355,7 +355,7 @@ class _PlayState extends State<Play> {
             if (!widget.session.arena.done)
               IconButton(
                 tooltip: 'Undo',
-                onPressed: busy || a.hits.isEmpty ? null : () => change(),
+                onPressed: busy || !a.canUndo ? null : () => change(),
                 icon: const Icon(Icons.undo),
               ),
           ],

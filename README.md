@@ -42,6 +42,8 @@ flutter build apk --release
 
 Die APK liegt unter `build/app/outputs/flutter-apk/app-release.apk`. Die App-ID bleibt `io.dartverse.dartverse`. Buildnummer 2. Der Gerätetest verwendet eine eigene Testdatenbank.
 
+Nach Tests den Release-Build ohne den Zusatz `--no-pub` ausführen. Sonst kann die generierte Android-Registrierung noch auf das Test-Plugin `IntegrationTestPlugin` verweisen und die Java-Kompilierung abbrechen.
+
 ### Produktionssignierung
 
 Ohne Zugangsdaten erzeugt Gradle eine **unsignierte** APK. Es gibt keinen Rückfall auf den Debug-Schlüssel. Vor der ersten Schlüsselgenerierung Verantwortliche, dauerhafte Aufbewahrung, verschlüsselte Sicherung und Wiederherstellung vereinbaren. Den Keystore außerhalb des Repositories ablegen. Aus einem Passwortmanager ausschließlich für den Buildprozess die Variablen `DV_STORE_FILE` (absoluter Pfad), `DV_STORE_PASSWORD`, `DV_KEY_ALIAS` und `DV_KEY_PASSWORD` setzen. Unvollständige Angaben brechen die Konfiguration ab. Keine Schlüssel oder Secrets einchecken.

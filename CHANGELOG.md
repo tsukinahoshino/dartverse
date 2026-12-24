@@ -4,6 +4,8 @@
 
 Basis ist der stabilisierte X01-Stand af706e5 aus PR #1.
 
+- Lange Bot-Turniere brechen nach 100.000 Würfen über mehrere Legs hinweg nicht mehr ab. Undo wird erst nach dem ersten menschlichen Wurf aktiv.
+- Der Import prüft ganzzahlige Standardregeln vor dem Speichern. Ältere lokale Werte wie `501.0` werden beim Lesen und Export als Ganzzahlen übernommen.
 - X01 erhält regelabhängige Checkout-Vorschläge, eine Formanzeige und lokale Ergebnissignaturen für Partien mit dem Hauptprofil.
 - Highscore, Cricket, Around the Clock, Shanghai und sechs Trainingsarten mit Verlauf, Undo und Wiederaufnahme.
 - Sechs simulierte Bot-Stärken, K.-o.-Felder mit 8 bis 64 Teilnehmern sowie WM mit steigenden Leg- und Setzielen.

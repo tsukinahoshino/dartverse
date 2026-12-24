@@ -229,7 +229,8 @@ extension LocalData on Store {
 
   Future<Map<String, dynamic>> pref(String id) async {
     final rows = await db.query('preferences', where: 'id=?', whereArgs: [id]);
-    return rows.isEmpty ? {} : jsonDecode(rows.single['payload'] as String);
+    if (rows.isEmpty) return {};
+    return decodePreference(id, rows.single['payload'] as String);
   }
 
   Future<void> put(String id, Map<String, dynamic> data) async {
@@ -238,4 +239,18 @@ extension LocalData on Store {
       'payload': jsonEncode(data),
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
+}
+
+Map<String, dynamic> decodePreference(String id, String payload) {
+  final data = jsonDecode(payload) as Map<String, dynamic>;
+  // Older imports accepted e.g. 501.0 for integer dropdowns.
+  if (id == 'defaults') {
+    for (final key in ['start', 'legs', 'sets']) {
+      final value = data[key];
+      if (value is double && value.isFinite && value == value.toInt()) {
+        data[key] = value.toInt();
+      }
+    }
+  }
+  return data;
 }

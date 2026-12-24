@@ -130,6 +130,8 @@ class Arena {
   late final darts = List.filled(ids.length, 0);
   late final marks = List.generate(ids.length, (_) => <int, int>{});
   final hits = <Hit>[];
+  int? _lastHuman;
+  bool get canUndo => _lastHuman != null;
   final results = <Game>[];
   final winners = <String>[];
   late List<String> bracket = [...ids];
@@ -213,6 +215,7 @@ class Arena {
 
   void hit(Hit h) {
     if (done) throw StateError('Beendet');
+    if (!machine(ids[turn])) _lastHuman = hits.length;
     hits.add(h);
     darts[turn]++;
     notice = '';
@@ -312,12 +315,15 @@ class Arena {
   }
 
   void auto(Random rng) {
-    var count = 0;
+    var dartsInLeg = 0;
     var form = 0.0;
     while (!done && machine(ids[turn])) {
-      if (++count > 100000) throw StateError('Simulation abgebrochen');
+      // Bound a stalled leg, not the combined length of a tournament.
+      if (++dartsInLeg > 100000) throw StateError('Simulation abgebrochen');
+      final active = game!;
       if (game!.visit.isEmpty) form = rng.nextDouble() * .24 - .12;
       hit(aim(game!, int.parse(ids[turn].split(':')[1]), rng, form));
+      if (active.visit.isEmpty && active.visits.last.checkout) dartsInLeg = 0;
     }
   }
 
@@ -352,7 +358,9 @@ class Arena {
     return a;
   }
   Arena? undo() {
-    final a = Arena(
+    final end = _lastHuman;
+    if (end == null) return null;
+    final previous = Arena(
       mode,
       ids,
       rounds: rounds,
@@ -362,16 +370,9 @@ class Arena {
       sets: sets,
       start: start,
     );
-    int? end;
-    for (final (i, h) in hits.indexed) {
-      if (!machine(ids[a.turn])) end = i;
-      a.hit(h);
+    for (final h in hits.take(end)) {
+      previous.hit(h);
     }
-    if (end == null) return null;
-    return Arena.read({
-      ...json,
-      'hits': [for (final h in hits.take(end)) h.json],
-      'done': false,
-    });
+    return previous;
   }
 }

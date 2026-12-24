@@ -24,7 +24,18 @@ extension Backup on Store {
           ],
           'games': await tx.query('games'),
           'sessions': await tx.query('sessions'),
-          'preferences': await tx.query('preferences'),
+          'preferences': [
+            for (final row in await tx.query('preferences'))
+              {
+                ...row,
+                'payload': jsonEncode(
+                  decodePreference(
+                    row['id'] as String,
+                    row['payload'] as String,
+                  ),
+                ),
+              },
+          ],
         }),
       ),
     );
@@ -146,15 +157,22 @@ extension Backup on Store {
         final id = pref['id'] as String;
         final map = jsonDecode(pref['payload']) as Map<String, dynamic>;
         if (id == 'defaults') {
-          if (![301, 501, 701].contains(map['start']) ||
+          if ([
+                'start',
+                'legs',
+                'sets',
+                'entry',
+                'exit',
+              ].any((k) => map[k] is! int) ||
+              ![301, 501, 701].contains(map['start']) ||
               ![1, 2, 3, 4, 5].contains(map['legs']) ||
               ![1, 2, 3, 4, 5].contains(map['sets']) ||
+              !Entry.values.asMap().containsKey(map['entry']) ||
+              !Exit.values.asMap().containsKey(map['exit']) ||
               map['large'] is! bool ||
               map['contrast'] is! bool) {
             throw const FormatException('Einstellungen');
           }
-          Entry.values[map['entry']];
-          Exit.values[map['exit']];
         } else if (!users.contains(id) ||
             map['grams'] != null &&
                 (map['grams'] is! num || map['grams'] <= 0)) {
