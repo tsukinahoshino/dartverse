@@ -35,7 +35,15 @@ class Score extends StatefulWidget {
 }
 
 class _ScoreState extends State<Score> {
-  late Game g = widget.match.game;
+  late local.Match saved = widget.match;
+  late Game g = Game(saved.game.rules, saved.game.history);
+  final scroll = ScrollController();
+  @override
+  void dispose() {
+    scroll.dispose();
+    super.dispose();
+  }
+
   int mult = 1;
   bool busy = false;
   Future<void> play([Hit? hit]) async {
@@ -54,13 +62,24 @@ class _ScoreState extends State<Score> {
       }
     });
     try {
-      await widget.store.save(widget.match.withGame(g));
-    } catch (_) {
+      final next = saved.withGame(g);
+      await widget.store.save(next);
+      saved = next;
+      if (mounted &&
+          scroll.hasClients &&
+          (g.winner != null || old.winner != null)) {
+        scroll.jumpTo(0);
+      }
+    } catch (error) {
       if (mounted) {
         g = Game(old.rules, old.history.take(length));
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Speichern fehlgeschlagen · Eingabe zurückgenommen'),
+          SnackBar(
+            content: Text(
+              error is StateError
+                  ? error.message
+                  : 'Speichern fehlgeschlagen · Eingabe zurückgenommen',
+            ),
           ),
         );
       }
@@ -78,7 +97,9 @@ class _ScoreState extends State<Score> {
         style: FilledButton.styleFrom(
           padding: EdgeInsets.zero,
           minimumSize: const Size(0, 48),
-          backgroundColor: panel,
+          backgroundColor: h.segment > 0 && h.segment <= 20 && mult > 1
+              ? const Color(0xff235679)
+              : panel,
           foregroundColor: Colors.white,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
@@ -99,7 +120,54 @@ class _ScoreState extends State<Score> {
       canPop: !busy,
       child: Scaffold(
         appBar: AppBar(
-          title: Text('${r.start} · ${r.exit.name} out'),
+          titleSpacing: 0,
+          title: ListenableBuilder(
+            listenable: scroll,
+            builder: (_, unused) {
+              if (g.winner == null &&
+                  scroll.hasClients &&
+                  scroll.offset > 105) {
+                return Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            widget.names[g.turn],
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 16),
+                          ),
+                          if (g.notice.isNotEmpty)
+                            Text(
+                              g.notice.split('·').first,
+                              style: const TextStyle(color: gold, fontSize: 13),
+                            ),
+                        ],
+                      ),
+                    ),
+                    Flexible(
+                      child: FittedBox(
+                        child: Text(
+                          '${p.left}',
+                          style: const TextStyle(
+                            color: mint,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 30,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              }
+              return FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('${r.start} · ${r.exit.name} out'),
+              );
+            },
+          ),
           actions: [
             IconButton(
               tooltip: 'Aufnahmen',
@@ -140,6 +208,7 @@ class _ScoreState extends State<Score> {
             if (!widget.archive)
               IconButton(
                 tooltip: 'Undo',
+                color: mint,
                 onPressed: busy || g.history.isEmpty ? null : () => play(),
                 icon: const Icon(Icons.undo),
               ),
@@ -150,6 +219,7 @@ class _ScoreState extends State<Score> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 560),
               child: ListView(
+                controller: scroll,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,
                   vertical: 6,
@@ -163,12 +233,19 @@ class _ScoreState extends State<Score> {
                       style: Theme.of(context).textTheme.headlineSmall,
                     ),
                     Text(
-                      'Checkout · ${g.history.last.label}',
+                      'Checkout · ${p.last} Punkte mit ${g.history.last.label}',
+                      style: const TextStyle(
+                        color: gold,
+                        fontWeight: FontWeight.bold,
+                      ),
                       textAlign: TextAlign.center,
                     ),
                   ] else ...[
                     Container(
-                      padding: const EdgeInsets.all(14),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(22),
                         gradient: const LinearGradient(
@@ -179,6 +256,7 @@ class _ScoreState extends State<Score> {
                         children: [
                           Text(
                             '${widget.names[g.turn]}   •   ${p.open ? "Am Wurf" : "${r.entry.name} in"}',
+                            textAlign: TextAlign.center,
                             style: const TextStyle(
                               color: mint,
                               fontWeight: FontWeight.bold,
@@ -186,10 +264,11 @@ class _ScoreState extends State<Score> {
                             ),
                           ),
                           FittedBox(
+                            fit: BoxFit.scaleDown,
                             child: Text(
                               '${p.left}',
                               style: const TextStyle(
-                                fontSize: 72,
+                                fontSize: 76,
                                 height: 1.1,
                                 fontWeight: FontWeight.w900,
                               ),
@@ -200,12 +279,16 @@ class _ScoreState extends State<Score> {
                           ),
                           Text(
                             g.notice.isNotEmpty
-                                ? '${widget.names[g.previous]} · ${g.notice}'
+                                ? '${g.notice} · ${widget.names[g.previous]}'
                                 : g.visit.isEmpty
                                 ? 'Dart 1 von 3'
                                 : g.visit.map((h) => h.label).join('     '),
-                            style: const TextStyle(
-                              color: gold,
+                            textAlign: TextAlign.center,
+                            semanticsLabel: g.notice.isEmpty ? null : g.notice,
+                            style: TextStyle(
+                              color: g.notice.startsWith('Bust')
+                                  ? const Color(0xffffae93)
+                                  : gold,
                               fontSize: 17,
                               fontWeight: FontWeight.bold,
                             ),
@@ -223,17 +306,35 @@ class _ScoreState extends State<Score> {
                       padding: const EdgeInsets.symmetric(vertical: 4),
                       child: Row(
                         children: [
+                          if (i == g.turn)
+                            Icon(
+                              g.winner == null
+                                  ? Icons.arrow_right
+                                  : Icons.emoji_events,
+                              color: g.winner == null ? mint : gold,
+                              size: 20,
+                            ),
                           Expanded(
                             child: Text(
                               widget.names[i],
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 color: i == g.turn ? mint : Colors.white,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
                           ),
-                          Text(
-                            '${player.legs} L   ${player.sets} S     ${player.left}',
+                          Flexible(
+                            flex: 2,
+                            child: Text(
+                              '${player.legs} Legs   ${player.sets} Sets    ${player.left}',
+                              textAlign: TextAlign.end,
+                              style: TextStyle(
+                                color: i == g.turn ? mint : Colors.white,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                           ),
                         ],
                       ),

@@ -3,6 +3,97 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   const ids = ['a', 'b'];
+  test('in and out rules count only reachable one-dart opportunities', () {
+    for (final entry in Entry.values) {
+      for (final exit in Exit.values) {
+        for (final rest in [6, 21, 25, 40, 41, 50, 57, 60, 61]) {
+          final g = Game(Rules(ids, start: rest, entry: entry, exit: exit));
+          final single = rest <= 20 || rest == 25;
+          final doubleHit = rest == 50 || rest <= 40 && rest.isEven;
+          final triple = rest <= 60 && rest % 3 == 0;
+          final possible =
+              entry == Entry.single && exit == Exit.single && single ||
+              entry != Entry.triple && doubleHit ||
+              entry != Entry.double && exit != Exit.double && triple;
+          g.throwDart(Hit(0));
+          expect(
+            g.current.totals['tries'],
+            possible ? 1 : 0,
+            reason: '$entry $exit $rest',
+          );
+        }
+      }
+    }
+  });
+  test('double in survives a bust and undo restores the partial visit', () {
+    final g = Game(Rules(ids, start: 32, entry: Entry.double))
+      ..throwDart(Hit(16))
+      ..throwDart(Hit(10, 2))
+      ..throwDart(Hit(12));
+    final p = g.players.first;
+    expect(p.open, isTrue);
+    expect(p.left, 32);
+    expect(p.last, 0);
+    expect(p.totals['tries'], 3);
+    expect(p.totals['darts'], 3);
+    final undo = g.undo();
+    expect(undo.current.left, 12);
+    expect(undo.current.avg, 30);
+    expect(undo.undo().current.open, isFalse);
+    undo.throwDart(Hit(6, 2));
+    expect(undo.winner, 0);
+  });
+  test('master out rejects single and rest one, accepts triple', () {
+    for (final h in [Hit(18), Hit(17)]) {
+      final g = Game(Rules(ids, start: 18, exit: Exit.master))..throwDart(h);
+      expect(g.visits.single.bust, isTrue);
+      expect(g.turn, 1);
+      g.throwDart(Hit(6, 3));
+      expect(g.winner, 1);
+    }
+  });
+  test(
+    'fixed starter, first to legs and best of sets rewind across boundaries',
+    () {
+      final g = Game(
+        Rules(ids, start: 50, rotate: false, legs: 2, sets: 3, bestSets: true),
+      );
+      for (var i = 0; i < 4; i++) {
+        g.throwDart(Hit(20, 3));
+        g.throwDart(Hit(25, 2));
+        final before = g.undo();
+        expect(before.turn, 1);
+        expect(before.current.legs, i % 2);
+        expect(before.current.sets, i ~/ 2);
+        expect(before.current.totals['wins'], i);
+        if (i < 3) {
+          expect(g.turn, 0);
+          expect(g.current.legDarts, 0);
+        }
+      }
+      expect(g.winner, 1);
+      expect(g.current.totals['nineDarts'], 4);
+      expect(g.current.totals['nine'], 200);
+    },
+  );
+  test('threshold boundaries and undo count only completed visits', () {
+    for (final (score, hits) in [
+      (99, [Hit(20, 3), Hit(19), Hit(20)]),
+      (100, [Hit(20, 3), Hit(20), Hit(20)]),
+      (139, [Hit(20, 3), Hit(20, 3), Hit(19)]),
+      (140, [Hit(20, 3), Hit(20, 3), Hit(20)]),
+      (180, [Hit(20, 3), Hit(20, 3), Hit(20, 3)]),
+    ]) {
+      final g = Game(Rules(ids), hits);
+      for (final threshold in [100, 140, 180]) {
+        expect(
+          g.players.first.totals['$threshold'],
+          score >= threshold ? 1 : 0,
+        );
+        expect(g.undo().current.totals['$threshold'], 0);
+      }
+    }
+  });
   Game game(int n, {Entry entry = Entry.single, Exit exit = Exit.double}) =>
       Game(Rules(ids, start: n, entry: entry, exit: exit));
   test('301, 501, 701 and custom scores rotate after three darts', () {

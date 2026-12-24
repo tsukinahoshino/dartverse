@@ -81,6 +81,9 @@ class _EditorState extends State<Editor> {
         onPressed: busy
             ? null
             : () async {
+                if (busy) {
+                  return;
+                }
                 if (name.trim().isEmpty) {
                   setState(() => error = 'Bitte Namen eingeben');
                   return;

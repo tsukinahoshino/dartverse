@@ -286,7 +286,13 @@ class _HomeState extends State<Home> {
                     title: Text(
                       '${m.game.rules.start} · ${names(m).join(" / ")}',
                     ),
-                    subtitle: const Text('Fortsetzen'),
+                    subtitle: Text(
+                      'Fortsetzen · ${names(m)[m.game.turn]} am Wurf\n${m.game.current.left} Rest · ${m.game.visit.length}/3 Darts · ${m.created.substring(0, 10)}',
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    tileColor: panel,
                     trailing: const Icon(Icons.play_arrow, color: mint),
                     onTap: () => open(Score(store, m, names(m))),
                   ),

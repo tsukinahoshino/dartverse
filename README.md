@@ -22,7 +22,7 @@ Die APK liegt unter `build/app/outputs/flutter-apk/app-debug.apk`. Für den letz
 ## Aufbau und Spielregeln
 
 - `lib/x01.dart` enthält die reine Dart-Engine. Ein Dart besteht aus Segment und Multiplikator. Miss, Bull und Bullseye haben eigene Tasten. Double und Triple gelten für den nächsten Zahlenwurf.
-- `lib/store.dart` verwaltet SQLite-Schema v1. Profile und Spiele haben zufällige 128-Bit-IDs und UTC-Zeitstempel. Fotos liegen als BLOB im Profil. Für spätere Migrationen die Versionsnummer erhöhen und schrittweise onUpgrade ergänzen. Jeder Wurf und jedes Undo speichert die Wurfliste und aktualisiert die Ergebniszeilen in einer Transaktion. Der Spielstand entsteht durch erneutes Abspielen. Nur abgeschlossene Matches zählen zur Profilstatistik.
+- `lib/store.dart` verwaltet SQLite-Schema v2. Beim Upgrade von v1 erhält jedes Match eine Revisionsnummer. Bei einem Schreibkonflikt bleibt die neuere Fassung erhalten. Öffne das Match erneut, um sie zu laden. Profile und Spiele haben zufällige 128-Bit-IDs und UTC-Zeitstempel. Fotos liegen als BLOB im Profil. Für spätere Migrationen die Versionsnummer erhöhen und schrittweise onUpgrade ergänzen. Jeder Wurf und jedes Undo speichert die Wurfliste und aktualisiert die Ergebniszeilen in einer Transaktion. Der Spielstand entsteht durch erneutes Abspielen. Nur abgeschlossene Matches zählen zur Profilstatistik.
 - `lib/main.dart`, `palette.dart`, `profile.dart`, `setup.dart` und `score.dart` bilden die Material-3-Oberfläche. Die als geplant markierten Bereiche sind Platzhalter.
 - First to zählt direkte Siege, Best of N setzt ein ungerades N voraus und verwendet N ~/ 2 + 1 Siege als Ziel, auch bei mehr als zwei Spielern. Der Anwurf rotiert optional nach jedem Leg über Setgrenzen hinweg.
 - Single erlaubt alle Treffer. Master Out verlangt Double oder Triple. Bullseye zählt als Double. Ein erfolgreicher Einstieg bleibt bei Bust erhalten. Bust annulliert alle Punkte der Aufnahme. Die tatsächlich geworfenen Darts zählen weiter.
@@ -31,6 +31,6 @@ Die APK liegt unter `build/app/outputs/flutter-apk/app-debug.apk`. Für den letz
 
 ## App-Icon und Lizenz
 
-Das Original-Logo fehlt. Die Flutter-Standardicons bleiben bis zur Lieferung erhalten. Das freigegebene Original später unter `assets/branding/dartverse.png` ablegen und daraus die Größen für `android/app/src/main/res/mipmap-*` und `ios/Runner/Assets.xcassets/AppIcon.appiconset` exportieren. Beide Plattformen referenzieren bereits diese Ressourcen.
+Es fehlt das vereinfachte Original-Logo als quadratische PNG-Datei, idealerweise 1024 × 1024 Pixel oder größer. Benötigt wird das metallisch-blaue D mit Goldkontur, diagonalem Dart und großem dunkelblauem Flight auf dunkelblauem Grund. Die Spitze muss innerhalb des sicheren Bereichs der Icon-Maske liegen. Die Flutter-Standardicons bleiben bis zur Lieferung erhalten. Das freigegebene Original später unter `assets/branding/dartverse.png` ablegen und daraus die Größen für `android/app/src/main/res/mipmap-*` und `ios/Runner/Assets.xcassets/AppIcon.appiconset` exportieren. Beide Plattformen referenzieren bereits diese Ressourcen.
 
 Die bestehende [GNU AGPL v3](LICENSE) gilt weiterhin.

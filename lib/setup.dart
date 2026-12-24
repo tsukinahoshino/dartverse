@@ -65,6 +65,9 @@ class _SetupState extends State<Setup> {
     ],
   );
   Future<void> start() async {
+    if (busy) {
+      return;
+    }
     try {
       final rules = Rules(
         ids,
