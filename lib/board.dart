@@ -60,6 +60,7 @@ class _BoardState extends State<Board> with WidgetsBindingObserver {
   Calibration? grid;
   Detector? detector;
   Offset? tip;
+  double? confidence;
   bool automatic = false, manual = false, clear = false, processing = false;
   final pending = PendingThrow();
   final booked = <Offset>[];
@@ -236,6 +237,7 @@ class _BoardState extends State<Board> with WidgetsBindingObserver {
           pending.cancel();
         }
         tip = found?.tip;
+        confidence = found?.confidence;
         clear =
             found != null &&
             found.clear &&
@@ -330,7 +332,12 @@ class _BoardState extends State<Board> with WidgetsBindingObserver {
       return;
     }
     final position = tip!;
-    final h = classify(grid!.board(position));
+    // A corrected tip is a position chosen by hand, not a detection.
+    final h = locate(
+      grid!.board(position),
+      manual ? HitSource.board : HitSource.camera,
+      confidence: manual ? null : confidence,
+    );
     final reference = frame!;
     setState(() {
       pending.cancel();

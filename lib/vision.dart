@@ -24,6 +24,44 @@ Hit classify(Offset v) {
   );
 }
 
+/// Hit at a board position in millimetres, with normalized coordinates.
+/// A miss too far out to be located keeps no position.
+Hit locate(Offset mm, HitSource source, {double? confidence}) {
+  final h = classify(mm), p = mm / 170;
+  if (p.distance <= Mark.reach) {
+    return Hit(
+      h.segment,
+      h.multiplier,
+      Mark(source, x: p.dx, y: p.dy, confidence: confidence),
+    );
+  }
+  return Hit(
+    h.segment,
+    h.multiplier,
+    source == HitSource.camera
+        ? Mark(source, confidence: confidence)
+        : Mark(HitSource.score),
+  );
+}
+
+/// Whether stored coordinates, if any, lie in the scored field.
+/// Tolerates rounding directly on a wire.
+bool fits(Hit h) {
+  final m = h.mark;
+  if (m == null || m.x == null) return true;
+  final p = Offset(m.x!, m.y!) * 170;
+  return const [
+    Offset.zero,
+    Offset(1e-6, 0),
+    Offset(-1e-6, 0),
+    Offset(0, 1e-6),
+    Offset(0, -1e-6),
+  ].any((d) {
+    final c = classify(p + d);
+    return c.segment == h.segment && c.multiplier == h.multiplier;
+  });
+}
+
 /// Four outer double centres in order 20, 6, 3, 11.
 /// The intersection of opposite diameters is the projected bull.
 class Calibration {
@@ -155,7 +193,9 @@ class Frame {
   }
 }
 
-typedef Candidate = ({Offset tip, bool clear});
+/// [confidence] rates the weakest shape criterion from 0 to 1. A clear dart
+/// reaches at least 0.5. It is a heuristic, not a measured probability.
+typedef Candidate = ({Offset tip, bool clear, double confidence});
 
 /// A moving endpoint, a pause in the stream or a changed score resets the delay.
 class PendingThrow {
@@ -298,8 +338,14 @@ class Detector {
           p.dx >= reference.w - 2 ||
           p.dy >= reference.h - 2,
     );
+    final weakest = [
+      length / 26,
+      length / (width * 5),
+      max(first, last) / (min(first, last) * 2.2),
+    ].reduce(min);
     return (
       tip: tip,
+      confidence: min(1.0, weakest / 2) * (isolated && !edge ? 1 : .5),
       clear:
           isolated &&
           !edge &&

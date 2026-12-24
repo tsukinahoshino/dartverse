@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:sqflite/sqflite.dart';
@@ -7,13 +6,7 @@ import 'package:sqflite/sqflite.dart';
 import 'x01.dart';
 import 'arena.dart';
 
-String newId() {
-  final rng = Random.secure();
-  return List.generate(
-    16,
-    (_) => rng.nextInt(256).toRadixString(16).padLeft(2, '0'),
-  ).join();
-}
+export 'x01.dart' show newId;
 
 typedef Profile = ({String id, String name, Uint8List? photo, String created});
 
@@ -28,7 +21,100 @@ class Match {
   Match withGame(Game g) => Match(id, created, g, _revision);
 }
 
+/// Database rows for all darts with capture data. Player, leg and visit come
+/// from the replayed rules, never from the caller.
+List<Map<String, Object?>> throwRows(
+  String match,
+  List<String> ids,
+  List<Hit> hits,
+  List<Place> places,
+) => [
+  for (final (i, h) in hits.indexed)
+    if (h.mark case final m?)
+      {
+        'id': m.id,
+        'matchId': match,
+        'seq': i,
+        'playerId': ids[places[i].player],
+        'legId': '$match:${places[i].leg}',
+        'visitId': '$match:${places[i].leg}:${places[i].visit}',
+        'dart': places[i].dart,
+        'segment': h.segment,
+        'multiplier': h.multiplier,
+        'value': h.value,
+        'x': m.x,
+        'y': m.y,
+        'source': m.source.name,
+        'confidence': m.confidence,
+        'thrownAt': m.at.toIso8601String(),
+      },
+];
+
+/// Makes the stored darts of a match equal to [rows]. Undone darts disappear.
+/// Call only inside the transaction that also writes the score.
+Future<void> syncThrows(
+  Transaction tx,
+  String match,
+  List<Map<String, Object?>> rows,
+) async {
+  final wanted = {for (final r in rows) r['seq']: r['id']};
+  final kept = <Object?>{};
+  for (final old in await tx.query(
+    'throws',
+    columns: ['seq', 'id'],
+    where: 'matchId=?',
+    whereArgs: [match],
+  )) {
+    if (wanted[old['seq']] == old['id']) {
+      kept.add(old['id']);
+    } else {
+      await tx.delete('throws', where: 'id=?', whereArgs: [old['id']]);
+    }
+  }
+  for (final r in rows) {
+    if (!kept.contains(r['id'])) await tx.insert('throws', r);
+  }
+}
+
+/// Capture data per match and position in its dart history.
+Future<Map<String, Map<int, Mark>>> readMarks(DatabaseExecutor db) async {
+  final result = <String, Map<int, Mark>>{};
+  for (final r in await db.query('throws', orderBy: 'matchId, seq')) {
+    (result[r['matchId'] as String] ??= {})[r['seq'] as int] = Mark.read([
+      for (final k in ['id', 'source', 'x', 'y', 'confidence', 'thrownAt'])
+        r[k],
+    ]);
+  }
+  return result;
+}
+
 class Store {
+  // matchId refers to games or sessions, both use random 128-bit IDs.
+  static Future<void> _v4(DatabaseExecutor db) => db.execute('''
+CREATE TABLE throws(
+  id TEXT PRIMARY KEY,
+  matchId TEXT NOT NULL,
+  seq INTEGER NOT NULL CHECK(seq >= 0),
+  playerId TEXT NOT NULL REFERENCES profiles(id),
+  legId TEXT NOT NULL,
+  visitId TEXT NOT NULL,
+  dart INTEGER NOT NULL CHECK(dart BETWEEN 1 AND 3),
+  segment INTEGER NOT NULL,
+  multiplier INTEGER NOT NULL,
+  value INTEGER NOT NULL CHECK(value = segment * multiplier),
+  x REAL,
+  y REAL,
+  source TEXT NOT NULL CHECK(source IN ('camera', 'board', 'score')),
+  confidence REAL CHECK(confidence BETWEEN 0 AND 1),
+  thrownAt TEXT NOT NULL,
+  UNIQUE(matchId, seq),
+  UNIQUE(visitId, dart),
+  CHECK((x IS NULL) = (y IS NULL)),
+  CHECK(source <> 'score' OR x IS NULL),
+  CHECK(source <> 'board' OR x IS NOT NULL),
+  CHECK(source = 'camera' OR confidence IS NULL)
+)''');
+
   static Future<void> _v3(DatabaseExecutor db) async {
     await db.execute(
       'CREATE TABLE sessions(id TEXT PRIMARY KEY, created TEXT NOT NULL, payload TEXT NOT NULL, revision INTEGER NOT NULL)',
@@ -50,7 +136,7 @@ class Store {
     final db = await factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 3,
+        version: 4,
         onUpgrade: (db, old, _) async {
           if (old < 3) await _v3(db);
           if (old < 2) {
@@ -58,6 +144,8 @@ class Store {
               'ALTER TABLE games ADD COLUMN revision INTEGER NOT NULL DEFAULT 0',
             );
           }
+          // Older darts keep no row. Their source and time are unknown.
+          if (old < 4) await _v4(db);
         },
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
         onCreate: (db, _) async {
@@ -71,6 +159,7 @@ class Store {
           await db.execute(
             'CREATE TABLE results(game TEXT REFERENCES games(id),player TEXT REFERENCES profiles(id),stats TEXT NOT NULL,PRIMARY KEY(game,player))',
           );
+          await _v4(db);
         },
       ),
     );
@@ -116,6 +205,8 @@ class Store {
       if (g.winner != null)
         for (final p in g.players) jsonEncode(p.totals),
     ];
+    // Built before the first await, the caller may keep changing the game.
+    final darts = throwRows(m.id, g.rules.ids, g.history, g.places);
     await db.transaction((tx) async {
       if (revision < 0) {
         final known = (await tx.query(
@@ -144,24 +235,29 @@ class Store {
           'stats': stats,
         });
       }
+      await syncThrows(tx, m.id, darts);
     });
     m._revision = revision + 1;
   }
 
-  Future<List<Match>> games() async => [
-    for (final row in await db.query('games', orderBy: 'rowid DESC'))
-      Match(
-        row['id'] as String,
-        row['created'] as String,
-        Game(
-          Rules.read(jsonDecode(row['rules'] as String)),
-          (jsonDecode(row['hits'] as String) as List).map(
-            (h) => Hit(h[0], h[1]),
+  Future<List<Match>> games() => db.transaction((tx) async {
+    final marks = await readMarks(tx);
+    return [
+      for (final row in await tx.query('games', orderBy: 'rowid DESC'))
+        Match(
+          row['id'] as String,
+          row['created'] as String,
+          Game(
+            Rules.read(jsonDecode(row['rules'] as String)),
+            readHits(
+              jsonDecode(row['hits'] as String),
+              marks[row['id']] ?? const {},
+            ),
           ),
+          row['revision'] as int,
         ),
-        row['revision'] as int,
-      ),
-  ];
+    ];
+  });
   Future<Map<String, int>> stats(String id) async {
     final result = Player().totals;
     for (final row in await db.query(
@@ -185,25 +281,32 @@ class Session {
   Session(this.id, this.created, this.arena, this.version);
   factory Session.start(Arena arena) =>
       Session(newId(), DateTime.now().toUtc().toIso8601String(), arena, -1);
-  factory Session.row(Map<String, Object?> row) => Session(
+  factory Session.row(
+    Map<String, Object?> row, [
+    Map<int, Mark> marks = const {},
+  ]) => Session(
     row['id'] as String,
     row['created'] as String,
-    Arena.read(jsonDecode(row['payload'] as String)),
+    Arena.read(jsonDecode(row['payload'] as String), marks),
     row['revision'] as int,
   );
 }
 
 extension LocalData on Store {
-  Future<List<Session>> sessions() async => [
-    for (final row in await db.query('sessions', orderBy: 'created DESC'))
-      Session.row(row),
-  ];
+  Future<List<Session>> sessions() => db.transaction((tx) async {
+    final marks = await readMarks(tx);
+    return [
+      for (final row in await tx.query('sessions', orderBy: 'created DESC'))
+        Session.row(row, marks[row['id']] ?? const {}),
+    ];
+  });
   Future<Session> record(Session s, Arena next) async {
     final data = {
       'created': s.created,
       'payload': jsonEncode(next.json),
       'revision': s.version + 1,
     };
+    final darts = throwRows(s.id, next.ids, next.hits, next.places);
     await db.transaction((tx) async {
       if (s.version < 0) {
         final ids = (await tx.query(
@@ -223,6 +326,7 @@ extension LocalData on Store {
           1) {
         throw StateError('Spiel erneut öffnen');
       }
+      await syncThrows(tx, s.id, darts);
     });
     return Session(s.id, s.created, next, s.version + 1);
   }

@@ -130,6 +130,11 @@ class Arena {
   late final darts = List.filled(ids.length, 0);
   late final marks = List.generate(ids.length, (_) => <int, int>{});
   final hits = <Hit>[];
+
+  /// Parallel to [hits]. Leg and visit numbers run on across paired matches.
+  final places = <Place>[];
+  final _booked = <String>{};
+  int _legs = 0, _visits = 0;
   int? _lastHuman;
   bool get canUndo => _lastHuman != null;
   final results = <Game>[];
@@ -215,6 +220,17 @@ class Arena {
 
   void hit(Hit h) {
     if (done) throw StateError('Beendet');
+    if (h.mark != null && !_booked.add(h.mark!.id)) {
+      throw StateError('Dart bereits gebucht');
+    }
+    final thrown = game?.visit.length ?? slot;
+    if (thrown == 0) _visits++;
+    places.add((
+      player: turn,
+      leg: _legs + (game?.leg ?? 1),
+      visit: _visits,
+      dart: thrown + 1,
+    ));
     if (!machine(ids[turn])) _lastHuman = hits.length;
     hits.add(h);
     darts[turn]++;
@@ -226,6 +242,7 @@ class Arena {
       if (g.winner != null) {
         final winner = g.rules.ids[g.winner!];
         results.add(g);
+        _legs += g.leg;
         scores[ids.indexOf(winner)]++;
         bracket.removeRange(0, 2);
         bracket.add(winner);
@@ -339,7 +356,10 @@ class Arena {
     'hits': [for (final h in hits) h.json],
     'done': done,
   };
-  factory Arena.read(Map<String, dynamic> j) {
+  factory Arena.read(
+    Map<String, dynamic> j, [
+    Map<int, Mark> marks = const {},
+  ]) {
     final a = Arena(
       Mode.values.byName(j['mode']),
       List<String>.from(j['ids']),
@@ -350,17 +370,26 @@ class Arena {
       sets: j['sets'],
       start: j['start'],
     );
-    for (final h in j['hits']) {
-      a.hit(Hit(h[0], h[1]));
-    }
+    readHits(j['hits'], marks).forEach(a.hit);
     if (j['done'] == true && !a.done) a.stop();
     if (a.done != j['done']) throw FormatException('Status');
     return a;
   }
+
+  /// Independent copy that keeps capture data.
+  Arena copy() {
+    final next = _replay(hits);
+    if (done && !next.done) next.stop();
+    return next;
+  }
+
   Arena? undo() {
     final end = _lastHuman;
-    if (end == null) return null;
-    final previous = Arena(
+    return end == null ? null : _replay(hits.take(end));
+  }
+
+  Arena _replay(Iterable<Hit> darts) {
+    final next = Arena(
       mode,
       ids,
       rounds: rounds,
@@ -370,9 +399,7 @@ class Arena {
       sets: sets,
       start: start,
     );
-    for (final h in hits.take(end)) {
-      previous.hit(h);
-    }
-    return previous;
+    darts.forEach(next.hit);
+    return next;
   }
 }

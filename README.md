@@ -34,9 +34,11 @@ Vor Freigabe auf Hardware die Orientierung jeder Kamera, Berechtigungswechsel, P
 
 ## Lokale Daten
 
-SQLite v3 migriert ältere Datenbanken ohne Zurücksetzen. Die App speichert Regeln und Einzelwürfe, überprüft Revisionen und schreibt X01-Ergebnisse transaktional. Profile und Matches verwenden zufällige 128-Bit-IDs. Spielstände werden durch Wiederholung der gespeicherten Darts rekonstruiert.
+SQLite v4 migriert ältere Datenbanken ohne Zurücksetzen. Die App speichert Regeln und Einzelwürfe, überprüft Revisionen und schreibt X01-Ergebnisse transaktional. Profile und Matches verwenden zufällige 128-Bit-IDs. Spielstände werden durch Wiederholung der gespeicherten Darts rekonstruiert.
 
-JSON-Exporte enthalten Namen, Fotos, Spielstände und Einstellungen im Klartext. Privat aufbewahren. Der ergänzende Import prüft IDs, Bilder, Regeln, Wurfverlauf und Ergebnisse, berechnet Statistiken neu und bricht bei kollidierenden Spiel- oder Profildaten die Transaktion ab. Bestehende Einstellungen haben Vorrang. Obergrenze 64 MB. Freundesverknüpfungen, Signaturen und private Schlüssel sind nicht Bestandteil des Backups. Eine Neuinstallation kann die Freundes-ID ändern. Die Schlüssel für Spielsignaturen liegen im sicheren Gerätespeicher und sind unabhängig vom Android-Release-Schlüssel.
+Die Tabelle `throws` hält zu jedem menschlichen Dart Match, Spieler, Leg, Aufnahme, Dart-Index, Feld, Trefferwert, Quelle, Zeitpunkt und, falls bekannt, Position und Erkennungskonfidenz. Koordinaten beziehen sich auf das Board: Bull 0/0, Außenkante des Doppelrings Radius 1, x Richtung D6, y Richtung D3. Die Quelle ist `camera` (Erkennung), `board` (Position von Hand gewählt) oder `score` (Tastenfeld, immer ohne Position). Die Konfidenz ist eine Heuristik aus der erkannten Form. Bots und Darts aus älteren Versionen haben keinen Eintrag. Spielstand und Treffer werden in derselben Transaktion geschrieben, Undo entfernt beides.
+
+JSON-Exporte enthalten Trefferdaten, Namen, Fotos, Spielstände und Einstellungen im Klartext. Privat aufbewahren. Der ergänzende Import prüft IDs, Bilder, Regeln, Wurfverlauf und Ergebnisse, berechnet Statistiken neu und bricht bei kollidierenden Spiel- oder Profildaten die Transaktion ab. Bestehende Einstellungen haben Vorrang. Obergrenze 64 MB. Freundesverknüpfungen, Signaturen und private Schlüssel sind nicht Bestandteil des Backups. Eine Neuinstallation kann die Freundes-ID ändern. Die Schlüssel für Spielsignaturen liegen im sicheren Gerätespeicher und sind unabhängig vom Android-Release-Schlüssel.
 
 ## Windows und Android
 

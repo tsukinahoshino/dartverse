@@ -56,16 +56,17 @@ class _ScoreState extends State<Score> {
     }
     final old = g;
     final length = g.history.length;
-    setState(() {
-      busy = true;
-      mult = 1;
-      if (hit == null) {
-        g = g.undo();
-      } else {
-        g.throwDart(hit);
-      }
-    });
     try {
+      // A rejected dart must also release the input again.
+      setState(() {
+        busy = true;
+        mult = 1;
+        if (hit == null) {
+          g = g.undo();
+        } else {
+          g.throwDart(hit.entered);
+        }
+      });
       final next = saved.withGame(g);
       await widget.store.save(next);
       saved = next;

@@ -283,11 +283,11 @@ class _PlayState extends State<Play> {
         next = s.arena.undo();
         if (next == null) return;
       } else {
-        next = Arena.read(s.arena.json);
+        next = s.arena.copy();
         if (stop) {
           next.stop();
         } else {
-          next.hit(h!);
+          next.hit(h!.entered);
           if (next.mode.duel && !next.done && machine(next.ids[next.turn])) {
             next = await simulate(next);
           }

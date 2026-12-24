@@ -11,6 +11,8 @@ Basis ist der stabilisierte X01-Stand af706e5 aus PR #1.
 - Sechs simulierte Bot-Stärken, K.-o.-Felder mit 8 bis 64 Teilnehmern sowie WM mit steigenden Leg- und Setzielen.
 - Lokale QR-Freundesprofile, gemeinsame X01-Ergebnisse, Rangliste, Zeitraum- und Modusfilter sowie persönliche Bestwerte.
 - SQLite v3 ergänzt die vorhandenen Tabellen um Partien, Einstellungen, Freunde und Signaturen. Ergänzender JSON-Import validiert Würfe und berechnet Ergebnisse aus dem Verlauf.
+- SQLite v4 speichert Trefferdaten je Dart mit boardbezogenen Koordinaten, Quelle, Konfidenz und Zeitpunkt. Undo entfernt sie mit. Exporte enthalten sie, ältere Exporte bleiben lesbar.
+- Ein bereits gebuchter Dart wird abgewiesen, ohne die Eingabe zu blockieren.
 - Experimentelles Kamera-Scoring mit Ringsuche, Vierpunktkalibrierung, lokaler Bilderkennung, Korrektur und optionaler automatischer Buchung. Die Prüfung am echten Board steht aus.
 - Gleichzeitige Zugriffe auf denselben Identitätsschlüssel werden gebündelt. Die Ergebnissignatur wird vor dem Speichern mit dem Spielstand abgeglichen.
 - Release-Build ohne Debug-Schlüssel, mit Ressourcenoptimierung und optionaler Produktionssignierung. Keine Internet-, Mikrofon- oder allgemeinen Speicherrechte im geprüften Android-Release-Manifest.

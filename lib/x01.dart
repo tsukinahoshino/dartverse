@@ -4,9 +4,71 @@ enum Entry { single, double, triple }
 
 enum Exit { single, double, master }
 
+String newId() {
+  final rng = Random.secure();
+  return List.generate(
+    16,
+    (_) => rng.nextInt(256).toRadixString(16).padLeft(2, '0'),
+  ).join();
+}
+
+/// How a dart was entered. Names are stored, do not rename them.
+enum HitSource { camera, board, score }
+
+/// Capture data of one physical dart.
+///
+/// Coordinates are relative to the board, not to a camera image or display.
+/// The bull is 0/0, the outer edge of the double ring has radius 1, x points
+/// to D6 and y to D3. They stay null when the position is unknown.
+class Mark {
+  /// Beyond this radius a projected position carries no information.
+  static const reach = 3.0;
+  final String id;
+  final HitSource source;
+  final double? x, y, confidence;
+  final DateTime at;
+  Mark(this.source, {this.x, this.y, this.confidence, String? id, DateTime? at})
+    : id = id ?? newId(),
+      at = (at ?? DateTime.now()).toUtc() {
+    final located = x != null && y != null;
+    if ((x == null) != (y == null) ||
+        located && !(sqrt(x! * x! + y! * y!) <= reach) ||
+        source == HitSource.board && !located ||
+        source == HitSource.score && located ||
+        confidence != null &&
+            (source != HitSource.camera ||
+                !(confidence! >= 0 && confidence! <= 1)) ||
+        !RegExp(r'^[0-9a-f]{32}$').hasMatch(this.id)) {
+      throw ArgumentError('Ungültige Trefferdaten');
+    }
+  }
+  List<Object?> get json => [
+    id,
+    source.name,
+    x,
+    y,
+    confidence,
+    at.toIso8601String(),
+  ];
+  factory Mark.read(List<Object?> j) => Mark(
+    HitSource.values.byName(j[1] as String),
+    x: (j[2] as num?)?.toDouble(),
+    y: (j[3] as num?)?.toDouble(),
+    confidence: (j[4] as num?)?.toDouble(),
+    id: j[0] as String,
+    at: DateTime.parse(j[5] as String),
+  );
+}
+
+/// Where a dart belongs. Legs and visits count from 1 across the whole match.
+typedef Place = ({int player, int leg, int visit, int dart});
+
 class Hit {
   final int segment, multiplier;
-  Hit(this.segment, [this.multiplier = 1]) {
+
+  /// Null for bots and for darts recorded before capture data existed.
+  final Mark? mark;
+  Hit(this.segment, [this.multiplier = 1, this.mark]) {
     if (segment < 0 ||
         segment > 20 && segment != 25 ||
         multiplier < 1 ||
@@ -23,7 +85,16 @@ class Hit {
       ? (multiplier == 2 ? 'Bullseye' : 'Bull')
       : '${['', 'S', 'D', 'T'][multiplier]}$segment';
   List<int> get json => [segment, multiplier];
+
+  /// Keypad input. Existing capture data wins, a position is never invented.
+  Hit get entered =>
+      mark == null ? Hit(segment, multiplier, Mark(HitSource.score)) : this;
 }
+
+/// Restores darts and attaches capture data by position in the history.
+List<Hit> readHits(List json, [Map<int, Mark> marks = const {}]) => [
+  for (final (i, h) in json.indexed) Hit(h[0], h[1], marks[i]),
+];
 
 class Rules {
   final List<String> ids;
@@ -127,6 +198,11 @@ class Player {
 class Game {
   final Rules rules;
   final List<Hit> history = [];
+
+  /// Parallel to [history].
+  final places = <Place>[];
+  final _booked = <String>{};
+  int leg = 1;
   final visits =
       <({int player, List<Hit> darts, int score, bool bust, bool checkout})>[];
   late final players = List.generate(rules.ids.length, (_) => Player());
@@ -157,12 +233,21 @@ class Game {
     if (winner != null) {
       throw StateError('Match ended');
     }
+    if (h.mark != null && !_booked.add(h.mark!.id)) {
+      throw StateError('Dart bereits gebucht');
+    }
     final p = current;
     if (visit.isEmpty) {
       visitStart = p.left;
     }
     history.add(h);
     visit.add(h);
+    places.add((
+      player: turn,
+      leg: leg,
+      visit: visits.length + 1,
+      dart: visit.length,
+    ));
     notice = '';
     // A try is a one-dart checkout opportunity, irrespective of intended target.
     if (p.left <= 60 &&
@@ -247,6 +332,7 @@ class Game {
         other.legs = 0;
       }
     }
+    leg++;
     if (rules.rotate) {
       starter = (starter + 1) % players.length;
     }

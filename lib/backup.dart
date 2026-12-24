@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'store.dart';
 import 'arena.dart';
+import 'vision.dart' show fits;
 import 'x01.dart';
 
 extension Backup on Store {
@@ -24,6 +25,14 @@ extension Backup on Store {
           ],
           'games': await tx.query('games'),
           'sessions': await tx.query('sessions'),
+          // Player, leg and visit are derived again on import.
+          'throws': {
+            for (final MapEntry(:key, :value) in (await readMarks(tx)).entries)
+              key: [
+                for (final MapEntry(key: seq, value: mark) in value.entries)
+                  [seq, ...mark.json],
+              ],
+          },
           'preferences': [
             for (final row in await tx.query('preferences'))
               if (!(row['id'] as String).startsWith('camera/'))
@@ -49,6 +58,25 @@ extension Backup on Store {
     final data = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
     if (data['format'] != 'dartverse/1') throw const FormatException('Format');
     final users = <String>{};
+    // Exports before SQLite v4 have no capture data.
+    final marks = <String, Map<int, Mark>>{};
+    final captured = data['throws'] as Map<String, dynamic>? ?? const {};
+    for (final MapEntry(:key, :value) in captured.entries) {
+      final darts = marks[key] = <int, Mark>{};
+      for (final t in value as List) {
+        final seq = t[0] as int;
+        if (darts.containsKey(seq)) throw const FormatException('Treffer');
+        darts[seq] = Mark.read(t.sublist(1));
+      }
+    }
+    List<Hit> located(List<Hit> hits, Map<int, Mark> marks) {
+      if (marks.keys.any((i) => i < 0 || i >= hits.length) ||
+          !hits.every(fits)) {
+        throw const FormatException('Trefferposition');
+      }
+      return hits;
+    }
+
     String check(Map row) {
       final id = row['id'] as String;
       if (!RegExp(r'^[0-9a-f]{32}$').hasMatch(id) ||
@@ -60,6 +88,25 @@ extension Backup on Store {
     }
 
     await db.transaction((tx) async {
+      // Existing capture data stays. It is only added where none is stored.
+      Future<void> addThrows(
+        String match,
+        List<Map<String, Object?>> rows,
+      ) async {
+        if (rows.isEmpty) return;
+        final found = await tx.query(
+          'throws',
+          where: 'matchId=?',
+          whereArgs: [match],
+          orderBy: 'seq',
+        );
+        if (found.isEmpty) {
+          await syncThrows(tx, match, rows);
+        } else if (jsonEncode(found) != jsonEncode(rows)) {
+          throw const FormatException('Konflikt mit vorhandenen Treffern');
+        }
+      }
+
       Future<bool> insert(String table, Map<String, Object?> values) async {
         final found = await tx.query(
           table,
@@ -115,9 +162,10 @@ extension Backup on Store {
         if (!users.containsAll(rules.ids)) {
           throw const FormatException('Spieler');
         }
+        final known = marks.remove(id) ?? const <int, Mark>{};
         final g = Game(
           rules,
-          (jsonDecode(row['hits']) as List).map((h) => Hit(h[0], h[1])),
+          located(readHits(jsonDecode(row['hits']), known), known),
         );
         final winner = g.winner == null ? null : rules.ids[g.winner!];
         if (winner != row['winner']) throw const FormatException('Sieger');
@@ -138,10 +186,13 @@ extension Backup on Store {
             });
           }
         }
+        await addThrows(id, throwRows(id, rules.ids, g.history, g.places));
       }
       for (final row in data['sessions'] as List) {
         final id = check(row);
-        final a = Arena.read(jsonDecode(row['payload']));
+        final known = marks.remove(id) ?? const <int, Mark>{};
+        final a = Arena.read(jsonDecode(row['payload']), known);
+        located(a.hits, known);
         if (!users.containsAll(a.ids.where((id) => !machine(id))) ||
             a.ids.every(machine) ||
             !a.done && machine(a.ids[a.turn])) {
@@ -153,7 +204,9 @@ extension Backup on Store {
           'payload': jsonEncode(a.json),
           'revision': 0,
         });
+        await addThrows(id, throwRows(id, a.ids, a.hits, a.places));
       }
+      if (marks.isNotEmpty) throw const FormatException('Treffer ohne Match');
       for (final pref in data['preferences'] as List) {
         final id = pref['id'] as String;
         final map = jsonDecode(pref['payload']) as Map<String, dynamic>;
