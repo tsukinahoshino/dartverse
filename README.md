@@ -69,6 +69,8 @@ flutter test integration_test/device_test.dart -d <device-id>
 flutter build apk --release
 ```
 
+`flutter test test/measure_test.dart` misst Erkennung und Laufzeit an gezeichneten Bildern. Stand und Ergebnisse: [docs/DARTVERSE-1.0.md](docs/DARTVERSE-1.0.md).
+
 Die APK liegt unter `build/app/outputs/flutter-apk/app-release.apk`. Die App-ID bleibt `io.dartverse.dartverse`. Buildnummer 2. Der Gerätetest verwendet eine eigene Testdatenbank.
 
 Nach Tests den Release-Build ohne den Zusatz `--no-pub` ausführen. Sonst kann die generierte Android-Registrierung noch auf das Test-Plugin `IntegrationTestPlugin` verweisen und die Java-Kompilierung abbrechen.
