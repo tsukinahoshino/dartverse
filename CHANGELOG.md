@@ -29,3 +29,4 @@ Die Android-Produktionssignierung ist ein Freigabeblocker. Reale Geräte, Launch
 ## 0.1.0+1 – Entwicklung
 
 Flutter-Grundprojekt, lokale Profile, SQLite v1 und v2, X01 mit Aufnahmeverlauf, Statistiken und Revisionsschutz.
+- Die Matchansicht zeigt ein drehbares und zoombares 2,5D-Board mit den gemessenen Trefferpositionen, Eingabe am Board, Korrektur von Kamera-Treffern und eine Live-Statistik. Nach Matchende kommt die Trefferanalyse mit Heatmap hinzu. Noch nicht auf einem echten Gerät geprüft.

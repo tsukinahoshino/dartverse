@@ -229,6 +229,23 @@ class Game {
   }
 
   Game undo() => Game(rules, history.take(max(0, history.length - 1)));
+
+  /// The match with dart [index] replaced. Null when that would move a later
+  /// dart to another player, leg or visit, or past the end of the match.
+  Game? corrected(int index, Hit hit) {
+    final darts = [...history];
+    darts[index] = hit;
+    try {
+      final next = Game(rules, darts);
+      for (final (i, place) in places.indexed) {
+        if (next.places[i] != place) return null;
+      }
+      return next;
+    } on StateError {
+      return null;
+    }
+  }
+
   void throwDart(Hit h) {
     if (winner != null) {
       throw StateError('Match ended');

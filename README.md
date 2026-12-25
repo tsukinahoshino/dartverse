@@ -17,6 +17,9 @@ Das erste Profil ist das Hauptprofil. Unter **Profil** Namen und Bilder pflegen.
 - **Statistiken** zeigt lokale X01-Ergebnisse. **Entwicklung** filtert nach Person, Modus und Zeitraum und zeichnet den Verlauf. Drei-Dart-Average ist dreimal die Punktesumme geteilt durch die tatsächliche Dartzahl. First 9 berücksichtigt die ersten bis zu neun Darts pro Person und Leg. 100+, 140+ und 180 überlappen. Jeder Dart mit einer legalen Ein-Dart-Chance gilt als Versuch, auch ein Miss. Die Quote ist der Anteil gewonnener Legs an diesen Chancen.
 - **Freunde** erzeugt eine lokale, signierte QR-Identität für das Hauptprofil. Vor dem Verknüpfen die ID persönlich vergleichen. Die Rangliste nutzt gemeinsame lokale X01-Partien. Verknüpfungen lassen sich ohne Löschen des Profils lösen. Abgeschlossene X01-Partien mit Hauptprofil lassen sich lokal mit Ed25519 signieren. Die Signatur bestätigt nur einen Geräteschlüssel, keine Zustimmung des Gegners. Kein Relay ist angebunden.
 - **Kamera** vermisst das Board und erkennt Darts lokal mit zwei Verfahren. Die Erkennung ist experimentell und bisher nur mit synthetischen Bildern geprüft. Siehe [Kameratest](#kameratest).
+- **Board** zeigt die aktuelle Aufnahme in einer 2,5D-Ansicht zum Drehen, Zoomen und Zurücksetzen. Darts lassen sich am Board (Antippen oder Ziehen) oder über die Tasten eingeben. Am Board stecken nur Darts mit gemessener oder angetippter Position. Unsichere Kamera-Treffer sind markiert und lassen sich korrigieren. Eine Korrektur, die spätere Darts einem anderen Spieler oder Leg zuordnen würde, wird abgewiesen. 180, Checkout und Bust werden animiert, ohne die Eingabe zu sperren; bei reduzierter Bewegung erscheint nur ein stehender Hinweis.
+- **Live-Statistik** (Symbol oben rechts im Match) zeigt Kennzahlen je Spieler ohne Heatmap.
+- **Trefferanalyse** erscheint erst nach Matchende, in gespeicherten Partien und unter **Entwicklung**: Dichte, Feldhäufigkeit, Einzeltreffer, Hotspots, Spielervergleich und Leg-Filter. Darts ohne Position zählen nur in der Feldstatistik.
 - Ansagen bleiben deaktiviert. Für die vorbereitete Schnittstelle in `lib/announcements.dart` fehlen die freigegebenen Originalaufnahmen und ein konkreter Wiedergabeadapter.
 
 ## Kameratest
@@ -92,6 +95,8 @@ Die Originaldatei liegt unter `assets/branding/app-icon-original.png`. Daraus st
 - `lib/x01.dart`, `arena.dart` – Regeln, Checkout-Suche, Bots und Turnierfortschritt
 - `lib/store.dart`, `backup.dart` – SQLite, Revisionen, Migration und Datentransfer
 - `lib/main.dart`, `setup.dart`, `score.dart`, `play.dart`, `profile.dart`, `trends.dart`, `options.dart` – Oberfläche und Statistiken
+- `lib/dartboard.dart`, `match.dart`, `effects.dart` – 2,5D-Board, Aufnahme und Eingabe, Animationen
+- `lib/tally.dart`, `live.dart`, `heatmap.dart` – Auswertung, Live-Statistik, Trefferanalyse
 - `lib/board.dart`, `capture.dart`, `vision.dart`, `scan.dart` – Kamerabedienung, Bildformate und Hintergrund-Isolate, Kalibrierung, Treffererkennung
 - `lib/social.dart`, `announcements.dart` – lokale Identitäten und optionale Ansagen
 - `test/`, `integration_test/` – automatisierte Prüfungen und separater Gerätetest

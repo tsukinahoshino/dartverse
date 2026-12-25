@@ -46,8 +46,10 @@ void main() {
     );
     await tester.pumpWidget(MaterialApp(home: Score(db, m, ['Ada', 'Ben'])));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('20').last);
-    await tester.tap(find.text('20').last);
+    // The keypad key, the app bar may show the same rest score.
+    final twenty = find.widgetWithText(FilledButton, '20');
+    await tester.ensureVisible(twenty);
+    await tester.tap(twenty);
     await tester.pumpAndSettle();
     expect(find.text('Schreibkonflikt'), findsOneWidget);
     expect(find.text('Ada gewinnt'), findsNothing);
@@ -55,7 +57,7 @@ void main() {
     db.reject = false;
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('20').last);
+    await tester.tap(twenty);
     await tester.pumpAndSettle();
     expect(db.saved!.game.history.length, 1);
     expect(find.text('Ada gewinnt'), findsOneWidget);

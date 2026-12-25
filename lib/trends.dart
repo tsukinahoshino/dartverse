@@ -7,6 +7,8 @@ import 'store.dart' as local;
 import 'palette.dart';
 import 'score.dart';
 import 'x01.dart';
+import 'heatmap.dart';
+import 'tally.dart';
 
 class Trends extends StatefulWidget {
   final local.Store store;
@@ -36,6 +38,27 @@ class _TrendsState extends State<Trends> {
         }
         final (games, sessions) = snapshot.data!;
         final rows = <({String date, double value, String label})>[];
+        // The person's darts in completed games, for the analysis.
+        final shots = <Throw>[];
+        final played = <String>[];
+        void collect(String label, List<Throw> darts, int index) {
+          final own = [
+            for (final d in darts)
+              if (d.player == index)
+                (
+                  player: 0,
+                  match: played.length,
+                  leg: d.leg,
+                  visit: d.visit,
+                  dart: d.dart,
+                  hit: d.hit,
+                ),
+          ];
+          if (own.isEmpty) return;
+          shots.addAll(own);
+          played.add(label);
+        }
+
         final total = Player().totals;
         int best = 0, sets = 0;
         void add(Game g) {
@@ -60,6 +83,11 @@ class _TrendsState extends State<Trends> {
               continue;
             }
             add(g);
+            collect(
+              '${m.created.substring(0, 10)} · ${g.rules.start}',
+              throwsOf(g.history, g.places),
+              g.rules.ids.indexOf(id),
+            );
             rows.add((
               date: m.created,
               value: g.players[g.rules.ids.indexOf(id)].avg,
@@ -80,6 +108,11 @@ class _TrendsState extends State<Trends> {
             for (final g in a.results) {
               add(g);
             }
+            collect(
+              '${s.created.substring(0, 10)} · ${a.mode.label}',
+              throwsOf(a.hits, a.places),
+              i,
+            );
             rows.add((
               date: s.created,
               value: (a.mode == Mode.clock ? a.darts[i] : a.scores[i])
@@ -159,6 +192,21 @@ class _TrendsState extends State<Trends> {
               Text(
                 'Bestleistung · ${records.reduce(mode == Mode.clock.label ? min : max).toStringAsFixed(1)}',
                 style: const TextStyle(color: gold, fontSize: 19),
+              ),
+            if (shots.isNotEmpty)
+              OutlinedButton.icon(
+                icon: const Icon(Icons.blur_on),
+                label: const Text('Trefferanalyse öffnen'),
+                onPressed: () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => AnalysisPage(
+                      darts: shots,
+                      names: [widget.people.firstWhere((p) => p.id == id).name],
+                      matches: played,
+                    ),
+                  ),
+                ),
               ),
             for (final r in rows)
               ListTile(

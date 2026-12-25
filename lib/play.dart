@@ -8,6 +8,12 @@ import 'palette.dart';
 import 'store.dart' hide Match;
 import 'x01.dart';
 import 'board.dart';
+import 'dartboard.dart';
+import 'effects.dart';
+import 'heatmap.dart';
+import 'live.dart';
+import 'match.dart';
+import 'tally.dart';
 
 String display(List<Profile> people, String id) =>
     machine(id) ? botName(id) : people.firstWhere((p) => p.id == id).name;
@@ -273,17 +279,60 @@ class _PlayState extends State<Play> {
   late Session s = widget.session;
   int mult = 1;
   bool busy = false;
+
+  // The board: input by tapping it, the dart under correction and animations.
+  bool aim = false;
+  int? fixing;
+  int beat = 0;
+  Flash? flash;
+  CheerCue? cheer;
+
   String name(String id) => display(widget.people, id);
+
+  void say(String text) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+
+  /// What the dart between the two states earns. Bots may have moved since.
+  CheerCue? earned(Arena before, Arena next) {
+    Cheer? c;
+    if (before.game case final game?) {
+      final now = next.results.length > before.results.length
+          ? next.results[before.results.length]
+          : next.game!;
+      c = cheerOf(now, game.visits.length);
+    } else if (next.notice == 'Checkout') {
+      c = Cheer.checkout;
+    } else if (next.notice == 'Bust') {
+      c = Cheer.bust;
+    } else if ((next.mode == Mode.high || next.mode == Mode.free) &&
+        next.slot == 0 &&
+        next.hits.length >= 3 &&
+        next.hits
+                .skip(next.hits.length - 3)
+                .fold(0, (sum, h) => sum + h.value) ==
+            180) {
+      c = Cheer.maximum;
+    }
+    return c == null
+        ? null
+        : (id: ++beat, cheer: c, name: name(before.ids[before.turn]));
+  }
+
   Future<void> change({Hit? h, bool stop = false}) async {
     if (busy) return;
-    setState(() => busy = true);
+    final before = s.arena;
+    setState(() {
+      busy = true;
+      fixing = null;
+      cheer = null;
+    });
     try {
       Arena? next;
       if (h == null && !stop) {
-        next = s.arena.undo();
+        next = before.undo();
         if (next == null) return;
       } else {
-        next = s.arena.copy();
+        next = before.copy();
         if (stop) {
           next.stop();
         } else {
@@ -295,18 +344,81 @@ class _PlayState extends State<Play> {
       }
       s = await widget.store.record(s, next);
       mult = 1;
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Nicht gespeichert. Spiel erneut öffnen.'),
-          ),
-        );
+      if (h == null) {
+        flash = null;
+      } else {
+        flash = (id: ++beat, hit: next.hits[before.hits.length]);
+        cheer = earned(before, next);
       }
+    } catch (_) {
+      if (mounted) say('Nicht gespeichert. Spiel erneut öffnen.');
     } finally {
       if (mounted) setState(() => busy = false);
     }
   }
+
+  /// Replaces a recorded dart of the shown visit.
+  Future<void> replace(int index, Hit hit) async {
+    if (busy) return;
+    var next = s.arena.corrected(index, hit);
+    if (next == null) {
+      say(shiftsLaterDarts);
+      return;
+    }
+    setState(() => busy = true);
+    try {
+      // The correction can end the visit, then the bot is due.
+      if (next.mode.duel && !next.done && machine(next.ids[next.turn])) {
+        next = await simulate(next);
+      }
+      s = await widget.store.record(s, next);
+      mult = 1;
+      fixing = null;
+      cheer = null;
+      flash = (id: ++beat, hit: next.hits[index]);
+    } catch (_) {
+      if (mounted) say('Korrektur nicht gespeichert');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  void press(Hit h) {
+    final index = fixing;
+    if (index == null) {
+      change(h: h);
+    } else {
+      replace(index, retyped(s.arena.hits[index], h));
+    }
+  }
+
+  /// Fields that help next: the checkout route or the current target.
+  List<Hit> hints(Arena a) {
+    if (a.game case final g?) return route(g).take(1).toList();
+    final t = a.target;
+    return switch (a.mode) {
+      Mode.clock when t != 25 => [Hit(t, a.ring)],
+      Mode.clock || Mode.bull => [Hit(25), Hit(25, 2)],
+      Mode.singles ||
+      Mode.doubles ||
+      Mode.triples => [Hit(t, a.mode.index - Mode.singles.index + 1)],
+      Mode.shanghai => [for (var m = 1; m <= 3; m++) Hit(t, m)],
+      _ => const [],
+    };
+  }
+
+  Widget boardView(Arena a, Turn? turn, Size body) => BoardPanel(
+    key: const ValueKey('board'),
+    turn: turn,
+    height: boardHeight(body, aim: aim),
+    fixing: fixing,
+    onFix: (i) => setState(() => fixing = i),
+    onReplace: replace,
+    aim: aim,
+    onEnter: (h) => change(h: h),
+    flash: flash,
+    hints: hints(a),
+  );
 
   Widget button(String text, Hit h) => Expanded(
     child: Padding(
@@ -316,7 +428,7 @@ class _PlayState extends State<Play> {
           minimumSize: const Size(0, 48),
           padding: EdgeInsets.zero,
         ),
-        onPressed: () => change(h: h),
+        onPressed: () => press(h),
         child: Text(text),
       ),
     ),
@@ -324,6 +436,15 @@ class _PlayState extends State<Play> {
   @override
   Widget build(BuildContext context) {
     final a = s.arena, m = a.mode, g = a.game;
+    final turn = a.done
+        ? null
+        : turnOf(
+            a.hits,
+            a.places,
+            g?.visit.length ?? a.slot,
+            human: (p) => !machine(a.ids[p]),
+          );
+    final thrower = turn == null ? '' : name(a.ids[turn.player]);
     final hint = switch (m) {
       Mode.cricket => 'Schließe 15–20 und Bull',
       Mode.high || Mode.free => 'Punkte sammeln',
@@ -348,6 +469,7 @@ class _PlayState extends State<Play> {
                 onPressed: busy
                     ? null
                     : () async {
+                        setState(() => fixing = null);
                         var revision = s.version;
                         final visits = a.game?.visits.length;
                         await board(context, widget.store, (hit) async {
@@ -377,162 +499,233 @@ class _PlayState extends State<Play> {
                 onPressed: busy || !a.canUndo ? null : () => change(),
                 icon: const Icon(Icons.undo),
               ),
-          ],
-        ),
-        body: AbsorbPointer(
-          absorbing: busy,
-          child: ListView(
-            padding: const EdgeInsets.all(12),
-            children: [
-              Card(
-                color: panel,
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    children: [
-                      if (a.done) ...[
-                        const Icon(Icons.emoji_events, color: gold, size: 46),
-                        Text(
-                          a.winners.map(name).join(' · '),
-                          style: Theme.of(context).textTheme.headlineSmall,
-                        ),
-                        Text(a.notice.isEmpty ? 'Abgeschlossen' : a.notice),
-                      ] else ...[
-                        Text(
-                          name(a.ids[a.turn]),
-                          style: const TextStyle(
-                            color: mint,
-                            fontSize: 19,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        Text(
-                          '${g?.current.left ?? a.scores[a.turn]}',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w900,
-                            fontSize: 52,
-                          ),
-                        ),
-                        Text(
-                          hint,
-                          style: const TextStyle(color: gold, fontSize: 18),
-                        ),
-                        Text(
-                          g == null
-                              ? 'Runde ${a.round} · Dart ${a.slot + 1}'
-                              : 'First to ${g.rules.legTarget} Legs · ${g.rules.setTarget} Sets',
-                        ),
-                        if (a.notice.isNotEmpty)
-                          Text(a.notice, style: const TextStyle(color: gold)),
-                        if (a.hits.isNotEmpty)
-                          Text(
-                            'Zuletzt  ${a.hits.reversed.take(3).toList().reversed.map((h) => h.label).join("  ")}',
-                          ),
-                      ],
-                    ],
-                  ),
+            if (!a.done)
+              IconButton(
+                tooltip: 'Live-Statistik',
+                icon: const Icon(Icons.query_stats),
+                onPressed: () => showLive(
+                  context,
+                  names: (g?.rules.ids ?? a.ids).map(name).toList(),
+                  turn: g?.turn ?? a.turn,
+                  game: g,
+                  arena: a,
                 ),
               ),
-              if (g != null)
-                for (final (i, p) in g.players.indexed)
-                  Text(
-                    '${name(g.rules.ids[i])} · ${p.left} Rest · ${p.legs} L / ${p.sets} S · Ø ${p.avg.toStringAsFixed(1)}',
-                  ),
-              if (m == Mode.cricket)
-                for (final (i, id) in a.ids.indexed)
-                  ListTile(
-                    title: Text('${name(id)} · ${a.scores[i]} Punkte'),
-                    subtitle: Wrap(
-                      spacing: 10,
-                      children: [
-                        for (final n in [20, 19, 18, 17, 16, 15, 25])
-                          Text(
-                            '$n ${['–', '/', '×', '⊗'][a.marks[i][n] ?? 0]}',
-                            style: TextStyle(
-                              color: a.marks[i][n] == 3 ? mint : Colors.white,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-              if (!a.done) ...[
-                Row(
+          ],
+        ),
+        body: CheerOverlay(
+          cue: cheer,
+          child: AbsorbPointer(
+            absorbing: busy,
+            child: LayoutBuilder(
+              builder: (context, box) => SingleChildScrollView(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (var i = 1; i <= 3; i++)
-                      Expanded(
-                        child: ChoiceChip(
-                          label: Text(['', 'Single', 'Double', 'Triple'][i]),
-                          showCheckmark: false,
-                          selected: mult == i,
-                          onSelected: (_) => setState(() => mult = i),
+                    Card(
+                      color: panel,
+                      child: Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: Column(
+                          children: [
+                            if (a.done) ...[
+                              const Icon(
+                                Icons.emoji_events,
+                                color: gold,
+                                size: 46,
+                              ),
+                              Text(
+                                a.winners.map(name).join(' · '),
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .headlineSmall,
+                              ),
+                              Text(
+                                a.notice.isEmpty ? 'Abgeschlossen' : a.notice,
+                              ),
+                            ] else ...[
+                              Text(
+                                name(a.ids[a.turn]),
+                                style: const TextStyle(
+                                  color: mint,
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              Text(
+                                '${g?.current.left ?? a.scores[a.turn]}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 46,
+                                ),
+                              ),
+                              Text(
+                                hint,
+                                style: const TextStyle(
+                                  color: gold,
+                                  fontSize: 18,
+                                ),
+                              ),
+                              Text(
+                                g == null
+                                    ? 'Runde ${a.round} · Dart ${a.slot + 1}'
+                                    : 'First to ${g.rules.legTarget} Legs · ${g.rules.setTarget} Sets',
+                              ),
+                              if (a.notice.isNotEmpty)
+                                Text(
+                                  a.notice,
+                                  style: const TextStyle(color: gold),
+                                ),
+                              // Includes the answers of a bot.
+                              if (m.duel && a.hits.isNotEmpty)
+                                Text(
+                                  'Zuletzt  ${a.hits.reversed.take(3).toList().reversed.map((h) => h.label).join("  ")}',
+                                ),
+                              const SizedBox(height: 4),
+                              VisitStrip(
+                                turn,
+                                name: thrower,
+                                selected: fixing,
+                                onSelect: (i) => setState(() => fixing = i),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
-                  ],
-                ),
-                for (var k = 1; k <= 20; k += 5)
-                  Row(
-                    children: [
-                      for (int j = k; j < k + 5; j++)
-                        button('$j', Hit(j, mult)),
+                    ),
+                    if (g != null)
+                      for (final (i, p) in g.players.indexed)
+                        Text(
+                          '${name(g.rules.ids[i])} · ${p.left} Rest · ${p.legs} L / ${p.sets} S · Ø ${p.avg.toStringAsFixed(1)}',
+                        ),
+                    if (m == Mode.cricket)
+                      for (final (i, id) in a.ids.indexed)
+                        ListTile(
+                          title: Text('${name(id)} · ${a.scores[i]} Punkte'),
+                          subtitle: Wrap(
+                            spacing: 10,
+                            children: [
+                              for (final n in [20, 19, 18, 17, 16, 15, 25])
+                                Text(
+                                  '$n ${['–', '/', '×', '⊗'][a.marks[i][n] ?? 0]}',
+                                  style: TextStyle(
+                                    color: a.marks[i][n] == 3
+                                        ? mint
+                                        : Colors.white,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                    if (!a.done) ...[
+                      if (boardFirst(box.biggest, aim: aim, fixing: fixing))
+                        boardView(a, turn, box.biggest),
+                      if (aim) ...[
+                        const Text(aimHelp, style: TextStyle(fontSize: 12.5)),
+                        Row(
+                          children: [
+                            button('Miss', Hit(0)),
+                            InputSwitch(aim, (v) => setState(() => aim = v)),
+                          ],
+                        ),
+                      ] else ...[
+                        Row(
+                          children: [
+                            for (var i = 1; i <= 3; i++)
+                              Expanded(
+                                child: ChoiceChip(
+                                  label: Text(
+                                    ['', 'Single', 'Double', 'Triple'][i],
+                                  ),
+                                  showCheckmark: false,
+                                  selected: mult == i,
+                                  onSelected: (_) => setState(() => mult = i),
+                                ),
+                              ),
+                            InputSwitch(aim, (v) => setState(() => aim = v)),
+                          ],
+                        ),
+                        for (var k = 1; k <= 20; k += 5)
+                          Row(
+                            children: [
+                              for (int j = k; j < k + 5; j++)
+                                button('$j', Hit(j, mult)),
+                            ],
+                          ),
+                        Row(
+                          children: [
+                            button('Miss', Hit(0)),
+                            button('Bull 25', Hit(25)),
+                            button('Bull 50', Hit(25, 2)),
+                          ],
+                        ),
+                      ],
+                      if (a.endless && a.rounds == 0)
+                        TextButton(
+                          onPressed:
+                              a.turn == 0 && a.slot == 0 && a.hits.isNotEmpty
+                              ? () => change(stop: true)
+                              : null,
+                          child: const Text('Nach voller Runde beenden'),
+                        ),
+                      if (!boardFirst(box.biggest, aim: aim, fixing: fixing))
+                        boardView(a, turn, box.biggest),
                     ],
-                  ),
-                Row(
-                  children: [
-                    button('Miss', Hit(0)),
-                    button('Bull 25', Hit(25)),
-                    button('Bull 50', Hit(25, 2)),
+                    if (g == null)
+                      for (final (i, id) in a.ids.indexed)
+                        ListTile(
+                          title: Text(name(id)),
+                          subtitle: Text(
+                            '${a.darts[i]} Darts · ${m.training && m != Mode.free ? "Treffer" : "Punkte"} ${a.scores[i]}',
+                          ),
+                        ),
+                    if (m.duel) ...[
+                      const Divider(),
+                      Text(
+                        m == Mode.bot ? 'Ergebnis' : 'Turnierbaum · Paarungen',
+                        style: const TextStyle(color: gold),
+                      ),
+                      for (final (i, match) in a.results.indexed) ...[
+                        if (i == 0 ||
+                            ((a.ids.length - i) & (a.ids.length - i - 1)) == 0)
+                          Text(
+                            a.ids.length - i == 2
+                                ? 'Finale'
+                                : a.ids.length - i == 4
+                                ? 'Halbfinale'
+                                : 'Runde der ${a.ids.length - i}',
+                            style: const TextStyle(color: mint),
+                          ),
+                        ListTile(
+                          title: Text(match.rules.ids.map(name).join(' / ')),
+                          subtitle: Text(
+                            'Sieg · ${name(match.rules.ids[match.winner!])} · ${match.players.map((p) => p.sets).join(" – ")}',
+                          ),
+                        ),
+                      ],
+                      if (!a.done)
+                        for (var j = 0; j + 1 < a.bracket.length; j += 2)
+                          Text(
+                            '${name(a.bracket[j])} / ${name(a.bracket[j + 1])}',
+                          ),
+                    ],
+                    if (a.done) ...[
+                      FilledButton(
+                        onPressed: () => Navigator.pop(context),
+                        child: const Text('Fertig'),
+                      ),
+                      const Divider(height: 28),
+                      Analysis(
+                        darts: throwsOf(a.hits, a.places),
+                        names: a.ids.map(name).toList(),
+                        player: max(0, a.ids.indexWhere((id) => !machine(id))),
+                      ),
+                    ],
                   ],
                 ),
-                if (a.endless && a.rounds == 0)
-                  TextButton(
-                    onPressed: a.turn == 0 && a.slot == 0 && a.hits.isNotEmpty
-                        ? () => change(stop: true)
-                        : null,
-                    child: const Text('Nach voller Runde beenden'),
-                  ),
-              ],
-              if (g == null)
-                for (final (i, id) in a.ids.indexed)
-                  ListTile(
-                    title: Text(name(id)),
-                    subtitle: Text(
-                      '${a.darts[i]} Darts · ${m.training && m != Mode.free ? "Treffer" : "Punkte"} ${a.scores[i]}',
-                    ),
-                  ),
-              if (m.duel) ...[
-                const Divider(),
-                Text(
-                  m == Mode.bot ? 'Ergebnis' : 'Turnierbaum · Paarungen',
-                  style: const TextStyle(color: gold),
-                ),
-                for (final (i, match) in a.results.indexed) ...[
-                  if (i == 0 ||
-                      ((a.ids.length - i) & (a.ids.length - i - 1)) == 0)
-                    Text(
-                      a.ids.length - i == 2
-                          ? 'Finale'
-                          : a.ids.length - i == 4
-                          ? 'Halbfinale'
-                          : 'Runde der ${a.ids.length - i}',
-                      style: const TextStyle(color: mint),
-                    ),
-                  ListTile(
-                    title: Text(match.rules.ids.map(name).join(' / ')),
-                    subtitle: Text(
-                      'Sieg · ${name(match.rules.ids[match.winner!])} · ${match.players.map((p) => p.sets).join(" – ")}',
-                    ),
-                  ),
-                ],
-                if (!a.done)
-                  for (var j = 0; j + 1 < a.bracket.length; j += 2)
-                    Text('${name(a.bracket[j])} / ${name(a.bracket[j + 1])}'),
-              ],
-              if (a.done)
-                FilledButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Fertig'),
-                ),
-            ],
+              ),
+            ),
           ),
         ),
       ),

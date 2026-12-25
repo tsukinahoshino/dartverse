@@ -383,6 +383,22 @@ class Arena {
     return next;
   }
 
+  /// Like [Game.corrected]. A finished game is not corrected.
+  Arena? corrected(int index, Hit hit) {
+    if (done) return null;
+    final darts = [...hits];
+    darts[index] = hit;
+    try {
+      final next = _replay(darts);
+      for (final (i, place) in places.indexed) {
+        if (next.places[i] != place) return null;
+      }
+      return next;
+    } on StateError {
+      return null;
+    }
+  }
+
   Arena? undo() {
     final end = _lastHuman;
     return end == null ? null : _replay(hits.take(end));
