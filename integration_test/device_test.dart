@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:dartverse/heatmap.dart';
 import 'package:dartverse/main.dart';
 import 'package:dartverse/store.dart' as local;
 import 'package:dartverse/x01.dart';
@@ -22,14 +23,18 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('Fortsetzen'));
     await tester.pumpAndSettle();
+    // No heatmap while the match runs.
+    expect(find.byType(Analysis), findsNothing);
     await tester.tap(find.text('Double'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('20'));
     await tester.tap(find.text('20'));
     await tester.pumpAndSettle();
     expect(find.text('A gewinnt'), findsOneWidget);
+    expect(find.byType(Analysis), findsOneWidget);
     await db.db.close();
     db = await local.Store.open(databaseFactory, path);
     expect((await db.stats(ids.first))['matches'], 1);
+    expect(await db.db.query('throws'), hasLength(1));
   });
 }

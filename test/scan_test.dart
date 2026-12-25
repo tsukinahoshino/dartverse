@@ -300,6 +300,26 @@ void main() {
     expect(sure, greaterThanOrEqualTo(12));
   });
 
+  test('two darts at once are never booked as a third place', () {
+    for (final (scene, one, two) in [
+      (front, const Offset(-70, -60), const Offset(60, -30)),
+      (front, const Offset(10, -120), const Offset(40, -110)),
+      (oblique, const Offset(-70, -60), const Offset(60, -30)),
+      (oblique, const Offset(0, 40), const Offset(5, 60)),
+    ]) {
+      final darts = [Dart(one, angle: 1.3), Dart(two, angle: 1.8)];
+      final s = scene.watch(scene.scanner(), darts, count: 10);
+      // Unclear is fine. A sure dart has to be one of the two.
+      if (certain(s, scene.grid)) {
+        expect(
+          darts.map((d) => scene.miss(s, d)).reduce(min),
+          lessThan(2.5),
+          reason: '$one $two',
+        );
+      }
+    }
+  });
+
   test('a moved camera stops the scanner for good', () {
     final scanner = front.scanner();
     final moved = Studio(front.camera.moved(const Offset(4, 2)));
