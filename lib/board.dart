@@ -7,6 +7,7 @@ import 'package:camera/camera.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'capture.dart';
+import 'scan.dart';
 import 'vision.dart';
 import 'store.dart' show Store, LocalData;
 import 'x01.dart';
@@ -49,22 +50,29 @@ class _BoardState extends State<Board> with WidgetsBindingObserver {
   final clock = Stopwatch()..start();
   Future<void> queue = Future.value();
   List<CameraDescription> cameras = [];
-  int selected = 0, last = -1000, accepted = 0;
+  int selected = 0, last = -1000, accepted = 0, shots = 0;
   CameraController? camera;
+  Worker? worker;
   ui.Image? preview;
-  Frame? frame;
+  Look? view;
   String? error;
   String message = 'Board ausrichten · 20 oben';
   String key = '';
+
+  // Calibration. [fit] is null while only four points are marked by hand.
   List<Offset> anchors = [];
   Calibration? grid;
-  Detector? detector;
+  Fit? fit;
+  int? adjusting, picked;
+
+  // Scanning.
+  Armed? armed;
+  Sighting? sighting;
   Offset? tip;
   double? confidence;
-  bool automatic = false, manual = false, clear = false, processing = false;
+  bool automatic = false, manual = false, clear = false;
+  bool processing = false, searching = false;
   final pending = PendingThrow();
-  final booked = <Offset>[];
-  int? adjusting;
   bool foreground = true;
   static const numbers = [20, 6, 3, 11];
   @override
@@ -82,16 +90,29 @@ class _BoardState extends State<Board> with WidgetsBindingObserver {
     restart();
   }
 
+  /// Ends everything that belongs to the current camera session.
   void reset() {
     gate.invalidate();
-    booked.clear();
-    detector = null;
-    tip = null;
-    pending.cancel();
-    manual = false;
-    clear = false;
+    halt();
+  }
+
+  /// Ends scanning. Pictures keep coming.
+  void halt() {
+    armed = null;
+    sighting = null;
+    release();
     automatic = false;
     adjusting = null;
+    picked = null;
+  }
+
+  /// Drops the current proposal.
+  void release() {
+    tip = null;
+    confidence = null;
+    manual = false;
+    clear = false;
+    pending.cancel();
   }
 
   void restart() {
@@ -99,14 +120,20 @@ class _BoardState extends State<Board> with WidgetsBindingObserver {
     final token = gate.generation;
     preview?.dispose();
     preview = null;
-    frame = null;
+    view = null;
     anchors = [];
     grid = null;
+    fit = null;
     error = null;
     message = 'Board ausrichten · 20 oben';
     if (mounted) setState(() {});
     queue = queue.then((_) async {
       await closeCamera();
+      try {
+        await worker?.run(Lab.rest, true);
+      } on StateError {
+        worker = null; // The isolate has ended, start a new one below.
+      }
       if (!mounted || !foreground || !gate.active(token)) return;
       try {
         if (cameras.isEmpty) {
@@ -124,10 +151,15 @@ class _BoardState extends State<Board> with WidgetsBindingObserver {
           );
           selected = max(0, back);
         }
+        if (worker == null) {
+          final started = await Worker.start();
+          if (!mounted) return started.stop();
+          worker = started;
+        }
         final desc = cameras[selected];
         final c = CameraController(
           desc,
-          ResolutionPreset.medium,
+          ResolutionPreset.high,
           enableAudio: false,
           imageFormatGroup: Platform.isIOS
               ? ImageFormatGroup.bgra8888
@@ -172,11 +204,16 @@ class _BoardState extends State<Board> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     gate.invalidate();
-    queue = queue.then((_) => closeCamera());
+    queue = queue.then((_) async {
+      await closeCamera();
+      worker?.stop();
+    });
     preview?.dispose();
     super.dispose();
   }
 
+  /// At most ten pictures per second and never more than one at a time. The
+  /// camera drops everything in between, so no backlog can build up.
   Future<void> receive(CameraImage image, CameraController c, int token) async {
     if (!mounted ||
         !gate.active(token) ||
@@ -190,71 +227,39 @@ class _BoardState extends State<Board> with WidgetsBindingObserver {
     try {
       final desc = c.description;
       final rotation = Platform.isIOS ? 0 : desc.sensorOrientation;
-      final f = convertFrame(image, rotation);
       final id =
-          'camera/v1/${desc.name}/${image.width}x${image.height}/$rotation';
-      if (frame == null) {
-        key = id;
-        final saved = await widget.store.pref(key);
-        if (!mounted || !gate.active(token)) return;
-        if (saved['points'] is List) {
-          try {
-            final points = [
-              for (final p in saved['points']) Offset(p[0], p[1]),
-            ];
-            grid = Calibration(points);
-            anchors = points;
-            message = 'Gespeichertes Raster prüfen';
-          } catch (_) {
-            grid = null;
-            anchors = [];
-          }
-        }
-      } else if (key != id) {
+          'camera/v2/${desc.name}/${image.width}x${image.height}/$rotation';
+      if (view != null && key != id) {
         restart();
         return;
       }
+      final next = await worker!.run(Lab.look, (
+        ++shots,
+        pack(image, rotation),
+      ));
+      if (!mounted || !gate.active(token) || gate.saving) return;
       final ready = Completer<ui.Image>();
       ui.decodeImageFromPixels(
-        f.rgba,
-        f.w,
-        f.h,
+        next.rgba.materialize().asUint8List(),
+        next.w,
+        next.h,
         ui.PixelFormat.rgba8888,
         ready.complete,
       );
-      final next = await ready.future;
+      final picture = await ready.future;
       if (!mounted || !gate.active(token) || gate.saving) {
-        next.dispose();
+        picture.dispose();
         return;
       }
+      final first = view == null;
       preview?.dispose();
-      preview = next;
-      frame = f;
-      bool due = false;
-      if (detector != null && !manual) {
-        final found = detector!.observe(f);
-        if (found == null || tip == null || (found.tip - tip!).distance > 2) {
-          pending.cancel();
-        }
-        tip = found?.tip;
-        confidence = found?.confidence;
-        clear =
-            found != null &&
-            found.clear &&
-            grid!.safe(found.tip) &&
-            booked.every((p) => (p - found.tip).distance > 8);
-        if (!clear || !automatic) {
-          pending.cancel();
-        } else {
-          due = pending.ready(
-            last,
-            found!.tip,
-            classify(grid!.board(found.tip)).label,
-          );
-        }
-      }
+      preview = picture;
+      view = next;
+      key = id;
+      final due = follow(armed == null ? null : next.sighting);
       setState(() {});
-      if (due && ModalRoute.of(context)?.isCurrent == true) {
+      if (first) await recall(token);
+      if (due && mounted && ModalRoute.of(context)?.isCurrent == true) {
         await commit(token);
       }
     } catch (e) {
@@ -264,16 +269,120 @@ class _BoardState extends State<Board> with WidgetsBindingObserver {
     }
   }
 
-  void edit(List<Offset> points) {
-    automatic = false;
-    detector = null;
-    tip = null;
-    manual = false;
-    pending.cancel();
-    clear = false;
-    anchors = points;
+  /// Takes over the result of both scans. True when a dart may be booked.
+  bool follow(Sighting? next) {
+    sighting = next;
+    if (next == null) return false;
+    if (next.phase == Phase.moved) {
+      halt();
+      anchors = [];
+      grid = null;
+      fit = null;
+      message = 'Kamera oder Board bewegt · neu kalibrieren';
+      return false;
+    }
+    if (manual) return false;
+    final dart = next.dart;
+    if (dart == null) {
+      release();
+      return false;
+    }
+    if (tip == null || (dart.tip - tip!).distance > 2) pending.cancel();
+    tip = dart.tip;
+    confidence = dart.confidence;
+    clear = certain(next, grid!);
+    if (!clear || !automatic) {
+      pending.cancel();
+      return false;
+    }
+    return pending.ready(last, dart.tip, classify(grid!.board(dart.tip)).label);
+  }
+
+  /// Offers the saved mapping, checked against the first picture.
+  Future<void> recall(int token) async {
+    final saved = await widget.store.pref(key);
+    if (!mounted || !gate.active(token) || saved.isEmpty) return;
+    final List<Offset> old;
+    Fit? before;
+    try {
+      final w = view!.w;
+      Offset point(List p) => Offset(p[0] * w.toDouble(), p[1] * w.toDouble());
+      old = [for (final p in saved['anchors']) point(p)];
+      before = Fit.solve([
+        for (final p in saved['points'])
+          (id: p[0], point: point([p[1], p[2]]), manual: p[3]),
+      ]);
+      Calibration(old);
+    } catch (_) {
+      return; // Unreadable values, calibrate again.
+    }
+    final now = await search(before?.grid.anchors() ?? old);
+    if (!mounted || !gate.active(token) || armed != null) return;
+    setState(() {
+      if (now != null) {
+        final moved = [
+          for (final (i, p) in now.grid.anchors().indexed)
+            (p - (before?.grid.anchors() ?? old)[i]).distance,
+        ].reduce(max);
+        adopt(now);
+        message = moved > now.grid.radius * .02
+            ? 'Kamera oder Board seit dem letzten Mal bewegt · neu gemessen'
+            : 'Gespeichertes Raster passt';
+      } else {
+        fit = null;
+        mark(old);
+        message = 'Gespeichertes Raster nicht bestätigt · prüfen';
+      }
+    });
+  }
+
+  /// Measures the board pattern near [near] or searches the whole picture.
+  Future<Fit?> search(List<Offset> near) async {
+    final token = gate.generation;
+    setState(() => searching = true);
+    try {
+      final result = await worker!.run(Lab.find, (view!.id, near));
+      if (!mounted || !gate.active(token)) return null;
+      if (near.isEmpty && result.fit == null) mark(result.anchors);
+      return result.fit;
+    } catch (_) {
+      return null;
+    } finally {
+      searching = false;
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> seek() async {
+    halt();
+    final token = gate.generation;
+    final found = await search([]);
+    if (!mounted || !gate.active(token)) return;
+    setState(() {
+      if (found != null) {
+        adopt(found);
+      } else {
+        fit = null;
+        message = anchors.length == 4
+            ? 'Ring gefunden, Felder unklar · Punkte korrigieren'
+            : 'Board unklar · manuell markieren';
+      }
+    });
+  }
+
+  void adopt(Fit next) {
+    fit = next;
+    grid = next.grid;
+    anchors = next.grid.anchors();
+    message = 'Raster und D20 prüfen';
+  }
+
+  /// Four outer double centres, set by hand or estimated from the ring.
+  void mark(List<Offset> points) {
+    halt();
+    fit = null;
     grid = null;
-    adjusting = null;
+    anchors = points;
     message = 'Außenkante mittig · D20, D6, D3, D11';
     if (points.length == 4) {
       try {
@@ -285,37 +394,118 @@ class _BoardState extends State<Board> with WidgetsBindingObserver {
     }
   }
 
-  void tap(Offset p) {
-    if (detector != null) {
-      manual = true;
-      tip = p;
-      pending.cancel();
-      clear = false;
-      return;
-    }
-    if (adjusting != null) {
-      edit([...anchors]..[adjusting!] = p);
-    } else if (anchors.length < 4) {
-      edit([...anchors, p]);
+  /// Improves four marks with corners that are visible in the picture.
+  Future<void> improve() async {
+    if (grid == null) return;
+    final token = gate.generation;
+    final found = await search(anchors);
+    if (mounted && gate.active(token) && found != null) {
+      setState(() => adopt(found));
     }
   }
 
-  Future<void> arm() async {
+  void tap(Offset p) {
+    var measure = false;
+    setState(() {
+      if (armed != null) {
+        release();
+        manual = true;
+        tip = p;
+      } else if (fit != null) {
+        nudge(fit!, p);
+      } else if (adjusting != null || anchors.length < 4) {
+        mark(
+          adjusting == null
+              ? [...anchors, p]
+              : ([...anchors]..[adjusting!] = p),
+        );
+        measure = grid != null;
+      }
+    });
+    if (measure) improve();
+  }
+
+  /// The first tap picks a corner, the next one places it.
+  void nudge(Fit f, Offset p) {
+    final id = picked;
+    if (id == null) {
+      final near = f.points.reduce(
+        (a, b) => (a.point - p).distance <= (b.point - p).distance ? a : b,
+      );
+      if ((near.point - p).distance < 24) {
+        picked = near.id;
+        message = 'Neue Position des Punkts antippen';
+      }
+      return;
+    }
+    picked = null;
+    final next = f.move(id, p);
+    if (next == null) {
+      message = 'Punkt passt nicht zum Raster';
+      return;
+    }
+    adopt(next);
+    if (next.outliers.contains(id)) {
+      message = 'Punkt weicht ab und zählt nicht mit';
+    }
+  }
+
+  Future<void> start() async {
     final token = gate.generation;
     if (!gate.begin(token)) return;
     setState(() {});
     try {
+      final w = view!.w;
       await widget.store.put(key, {
+        'anchors': [
+          for (final p in anchors) [p.dx / w, p.dy / w],
+        ],
         'points': [
-          for (final p in anchors) [p.dx, p.dy],
+          for (final p in fit?.points ?? const <Corner>[])
+            [p.id, p.point.dx / w, p.point.dy / w, p.manual],
         ],
       });
-      if (mounted && gate.active(token)) {
-        detector = Detector(frame!);
+    } catch (_) {
+      gate.saving = false;
+      if (mounted) {
+        setState(
+          () => message = 'Kalibrierung konnte nicht gespeichert werden',
+        );
+      }
+      return;
+    }
+    try {
+      if (!mounted || !gate.active(token)) return;
+      final state = await worker!.run(Lab.arm, (view!.id, grid!));
+      if (!mounted || !gate.active(token)) return;
+      if (state == Armed.off) {
+        message = 'Raster passt nicht mehr zum Bild · neu kalibrieren';
+      } else {
+        picked = null;
+        adjusting = null;
+        armed = state;
         message = 'Bereit · nacheinander werfen';
       }
-    } catch (_) {
-      message = 'Kalibrierung konnte nicht gespeichert werden';
+    } catch (e) {
+      fail(e, token);
+    } finally {
+      gate.saving = false;
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> renew() async {
+    final token = gate.generation;
+    if (!gate.begin(token)) return;
+    setState(() {
+      release();
+      sighting = null;
+      message = 'Neue Referenz · nächster Dart';
+    });
+    try {
+      await worker!.run(Lab.discard, view!.id);
+    } catch (e) {
+      fail(e, token);
     } finally {
       gate.saving = false;
       if (mounted) setState(() {});
@@ -326,7 +516,7 @@ class _BoardState extends State<Board> with WidgetsBindingObserver {
     if (!mounted ||
         ModalRoute.of(context)?.isCurrent != true ||
         tip == null ||
-        detector == null ||
+        armed == null ||
         gate.saving ||
         !gate.active(token)) {
       return;
@@ -338,24 +528,36 @@ class _BoardState extends State<Board> with WidgetsBindingObserver {
       manual ? HitSource.board : HitSource.camera,
       confidence: manual ? null : confidence,
     );
-    final reference = frame!;
+    final picture = view!.id;
     setState(() {
-      pending.cancel();
-      tip = null;
-      manual = false;
-      clear = false;
+      release();
+      sighting = null;
     });
     Receipt receipt;
+    Object? lost;
     try {
       receipt =
-          await gate.write(token, () => widget.submit(h)) ?? Receipt.failed;
+          await gate.write(token, () async {
+            final result = await widget.submit(h);
+            // The dart is stored. Until it is part of the reference no other
+            // picture may propose it again.
+            if (result == Receipt.next && gate.active(token)) {
+              try {
+                await worker!.run(Lab.accept, (picture, position));
+              } catch (e) {
+                lost = e;
+              }
+            }
+            return result;
+          }) ??
+          Receipt.failed;
     } catch (_) {
       receipt = Receipt.failed;
     }
     if (!mounted) return;
     if (receipt == Receipt.failed) {
       setState(() {
-        detector = null;
+        halt();
         message = 'Nicht gespeichert · Spielstand prüfen';
       });
       return;
@@ -367,17 +569,44 @@ class _BoardState extends State<Board> with WidgetsBindingObserver {
       if (ModalRoute.of(context)?.isCurrent == true) Navigator.pop(context);
       return;
     }
+    if (lost case final e?) return fail(e, token);
     if (gate.active(token)) {
-      booked.add(position);
-      detector = Detector(reference);
       message = '${h.label} gespeichert · nächster Dart';
     }
     setState(() {});
   }
 
+  /// What the scans see right now.
+  String get status => switch (sighting?.phase) {
+    _ when manual => 'Manuell gesetzt',
+    Phase.unsettled => 'Bewegung oder unklare Form · steckt ein Dart, Spitze antippen, sonst neue Referenz setzen',
+    Phase.light => 'Lichtänderung · warten',
+    Phase.hidden => 'Board verdeckt',
+    Phase.known => 'Gebuchter Dart hat sich bewegt',
+    Phase.gone => 'Gebuchter Dart fehlt · neue Referenz setzen',
+    Phase.agreed when pending.start != null =>
+      'Beide Scans einig · Übernahme nach 1,8 s',
+    Phase.agreed when clear => 'Beide Scans einig · Treffer prüfen',
+    Phase.agreed => 'Beide Scans einig · bitte bestätigen',
+    Phase.doubtful => 'Unsicher · bitte prüfen',
+    _ => 'Spitze zum Korrigieren antippen',
+  };
+
+  /// How far the calibration can be trusted.
+  String get quality {
+    final f = fit;
+    if (f == null) {
+      return 'Nur vier Punkte · zu wenige Ecken der Ringe messbar. Bewegungen werden nicht erkannt, die Automatik bleibt aus.';
+    }
+    final off = f.outliers.length;
+    return '${f.used} von $cornerCount Ecken gemessen'
+        '${off == 0 ? '' : ' · $off verworfen'}'
+        ' · mittlere Abweichung ${f.error.toStringAsFixed(1).replaceAll('.', ',')} mm';
+  }
+
   @override
   Widget build(BuildContext context) {
-    final f = frame;
+    final f = view;
     final hit = tip == null ? null : classify(grid!.board(tip!));
     return PopScope(
       canPop: !gate.saving,
@@ -400,7 +629,7 @@ class _BoardState extends State<Board> with WidgetsBindingObserver {
         ),
         body: SafeArea(
           child: AbsorbPointer(
-            absorbing: gate.saving,
+            absorbing: gate.saving || searching,
             child: ListView(
               padding: const EdgeInsets.all(12),
               children: [
@@ -417,7 +646,7 @@ class _BoardState extends State<Board> with WidgetsBindingObserver {
                   Text(
                     adjusting != null
                         ? 'D${numbers[adjusting!]} antippen'
-                        : detector == null && anchors.length < 4
+                        : armed == null && anchors.length < 4
                         ? '$message · Jetzt D${numbers[anchors.length]}'
                         : message,
                   ),
@@ -430,15 +659,21 @@ class _BoardState extends State<Board> with WidgetsBindingObserver {
                         aspectRatio: f.w / f.h,
                         child: LayoutBuilder(
                           builder: (_, box) => GestureDetector(
-                            onTapUp: (e) => setState(
-                              () => tap(e.localPosition * (f.w / box.maxWidth)),
-                            ),
+                            onTapUp: (e) =>
+                                tap(e.localPosition * (f.w / box.maxWidth)),
                             child: CustomPaint(
                               foregroundPainter: _Overlay(
                                 f.w,
-                                anchors,
+                                armed == null && fit == null
+                                    ? anchors
+                                    : const [],
                                 grid,
                                 tip,
+                                fit: armed == null ? fit : null,
+                                picked: picked,
+                                scans: manual
+                                    ? const []
+                                    : [?sighting?.a, ?sighting?.b],
                               ),
                               child: RawImage(image: preview, fit: BoxFit.fill),
                             ),
@@ -447,35 +682,53 @@ class _BoardState extends State<Board> with WidgetsBindingObserver {
                       ),
                     ),
                   ),
-                  if (detector == null) ...[
+                  if (armed == null) ...[
                     Wrap(
                       children: [
                         TextButton(
-                          onPressed: () => setState(() {
-                            final found = f.locate();
-                            edit(found);
-                            if (found.isEmpty) {
-                              message = 'Ring unklar · manuell markieren';
-                            }
-                          }),
-                          child: const Text('Ring suchen'),
+                          onPressed: seek,
+                          child: const Text('Board suchen'),
                         ),
-                        for (int i = 0; i < anchors.length; i++)
+                        if (fit case final now?) ...[
                           TextButton(
-                            onPressed: () => setState(() => adjusting = i),
-                            child: Text('D${numbers[i]}'),
+                            onPressed: () => setState(() {
+                              if (now.turn() case final next?) adopt(next);
+                            }),
+                            child: const Text('Zwei Felder drehen'),
                           ),
+                          if (picked case final id?)
+                            TextButton(
+                              onPressed: () => setState(() {
+                                picked = null;
+                                if (now.drop(id) case final next?) {
+                                  adopt(next);
+                                } else {
+                                  message = 'Punkt wird noch gebraucht';
+                                }
+                              }),
+                              child: const Text('Punkt entfernen'),
+                            ),
+                        ] else
+                          for (int i = 0; i < anchors.length; i++)
+                            TextButton(
+                              onPressed: () => setState(() => adjusting = i),
+                              child: Text('D${numbers[i]}'),
+                            ),
                       ],
                     ),
-                    if (grid != null)
+                    if (grid != null) ...[
+                      Text(quality),
                       FilledButton(
-                        onPressed: arm,
+                        onPressed: start,
                         child: const Text(
                           'Raster bestätigen · Referenz setzen',
                         ),
                       ),
-                    const Text(
-                      'Gerät fixieren. Außenkante der vier Doppel markieren. Vor dem Wurf bestätigen.',
+                    ],
+                    Text(
+                      fit == null
+                          ? 'Gerät fixieren. Board suchen oder die Außenkante der vier Doppel markieren. Vor dem Wurf bestätigen.'
+                          : 'Die Linien müssen auf den Drähten liegen und D20 oben. Zum Nachjustieren einen Punkt und dann seine richtige Stelle antippen.',
                     ),
                   ] else ...[
                     if (hit != null)
@@ -483,45 +736,41 @@ class _BoardState extends State<Board> with WidgetsBindingObserver {
                         onPressed: () => commit(gate.generation),
                         child: Text('${hit.label} · ${hit.value} übernehmen'),
                       ),
-                    Text(
-                      manual
-                          ? 'Manuell korrigiert'
-                          : hit == null
-                          ? 'Spitze zum Korrigieren antippen'
-                          : pending.start != null
-                          ? 'Automatische Übernahme nach 1,8 s'
-                          : clear
-                          ? 'Treffer prüfen'
-                          : 'Unsicher · bitte bestätigen',
-                    ),
-                    if (hit != null)
-                      TextButton(
-                        onPressed: () => setState(() {
-                          tip = null;
-                          pending.cancel();
-                          manual = false;
-                          detector = Detector(f);
-                        }),
-                        child: const Text('Verwerfen · neue Referenz'),
+                    Text(status),
+                    if (hit != null && confidence != null)
+                      Text(
+                        'Konfidenz ${confidence!.toStringAsFixed(2).replaceAll('.', ',')} · Schätzwert, keine Wahrscheinlichkeit',
                       ),
+                    TextButton(
+                      onPressed: renew,
+                      child: Text(
+                        hit == null
+                            ? 'Neue Referenz setzen'
+                            : 'Verwerfen · neue Referenz',
+                      ),
+                    ),
                     SwitchListTile(
                       title: const Text('Automatisch buchen'),
-                      subtitle: const Text(
-                        'Experimentell · Doppel, Triple und Miss immer bestätigen.',
+                      subtitle: Text(
+                        armed == Armed.watched
+                            ? 'Experimentell · Nur wenn beide Scans einig sind. Doppel, Triple und Miss immer bestätigen.'
+                            : 'Zu wenige Ecken der Ringe sichtbar.',
                       ),
                       value: automatic,
-                      onChanged: (v) => setState(() {
-                        automatic = v;
-                        pending.cancel();
-                      }),
+                      onChanged: armed == Armed.watched
+                          ? (v) => setState(() {
+                              automatic = v;
+                              pending.cancel();
+                            })
+                          : null,
                     ),
                   ],
                   TextButton(
-                    onPressed: () => setState(() => edit([])),
+                    onPressed: () => setState(() => mark([])),
                     child: const Text('Neu kalibrieren'),
                   ),
                 ],
-                if (gate.saving) const LinearProgressIndicator(),
+                if (gate.saving || searching) const LinearProgressIndicator(),
                 TextButton(
                   onPressed: () => Navigator.pop(context),
                   child: const Text('Zur manuellen Eingabe'),
@@ -537,41 +786,32 @@ class _BoardState extends State<Board> with WidgetsBindingObserver {
 
 class _Overlay extends CustomPainter {
   final int width;
-  final List<Offset> points;
+  final List<Offset> points, scans;
   final Calibration? grid;
   final Offset? tip;
-  _Overlay(this.width, this.points, this.grid, this.tip);
+  final Fit? fit;
+  final int? picked;
+  _Overlay(
+    this.width,
+    this.points,
+    this.grid,
+    this.tip, {
+    this.fit,
+    this.picked,
+    this.scans = const [],
+  });
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
     canvas.scale(size.width / width);
-    final pen = Paint()
+    Paint pen(Color color, [double width = 1]) => Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
-      ..color = Colors.tealAccent;
-    final g = grid;
-    if (g != null) {
-      for (final r in [6.35, 15.9, 99.0, 107.0, 162.0, 170.0]) {
-        final path = Path()
-          ..addPolygon([
-            for (int i = 0; i < 100; i++)
-              g.image(Offset.fromDirection(i * pi / 50, r)),
-          ], true);
-        canvas.drawPath(path, pen);
-      }
-      for (int i = 0; i < 20; i++) {
-        final a = pi * (i + .5) / 10;
-        canvas.drawLine(
-          g.image(Offset.fromDirection(a, 16)),
-          g.image(Offset.fromDirection(a, 170)),
-          pen,
-        );
-      }
-    }
-    for (final (i, p) in points.indexed) {
-      final label = TextPainter(
+      ..strokeWidth = width
+      ..color = color;
+    void label(String text, Offset at) {
+      final painter = TextPainter(
         text: TextSpan(
-          text: '${_BoardState.numbers[i]}',
+          text: text,
           style: const TextStyle(
             color: Colors.white,
             backgroundColor: Colors.black,
@@ -580,23 +820,61 @@ class _Overlay extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      label.paint(canvas, p + const Offset(3, 3));
-      label.dispose();
-      canvas.drawCircle(p, 3, pen);
+      painter.paint(canvas, at);
+      painter.dispose();
     }
-    if (tip != null) {
-      canvas.drawCircle(
-        tip!,
-        6,
-        pen
-          ..color = Colors.amber
-          ..strokeWidth = 3,
-      );
+
+    final line = pen(Colors.tealAccent);
+    final g = grid;
+    if (g != null) {
+      for (final r in [6.35, 15.9, 99.0, 107.0, 162.0, 170.0]) {
+        final path = Path()
+          ..addPolygon([
+            for (int i = 0; i < 100; i++)
+              g.image(Offset.fromDirection(i * pi / 50, r)),
+          ], true);
+        canvas.drawPath(path, line);
+      }
+      for (int i = 0; i < 20; i++) {
+        final a = pi * (i + .5) / 10;
+        canvas.drawLine(
+          g.image(Offset.fromDirection(a, 16)),
+          g.image(Offset.fromDirection(a, 170)),
+          line,
+        );
+      }
     }
+    if (fit case final f?) {
+      for (final p in f.points) {
+        final bad = f.outliers.contains(p.id);
+        canvas.drawCircle(
+          p.point,
+          p.id == picked ? 9 : 4,
+          pen(
+            p.id == picked
+                ? Colors.amber
+                : bad
+                ? Colors.redAccent
+                : p.manual
+                ? Colors.lightBlueAccent
+                : Colors.white,
+            2,
+          ),
+        );
+      }
+      label('20', f.grid.image(const Offset(0, -190)) - const Offset(8, 9));
+    }
+    for (final (i, p) in points.indexed) {
+      label('${_BoardState.numbers[i]}', p + const Offset(3, 3));
+      canvas.drawCircle(p, 3, line);
+    }
+    for (final p in scans) {
+      canvas.drawCircle(p, 3, pen(Colors.lightBlueAccent));
+    }
+    if (tip != null) canvas.drawCircle(tip!, 6, pen(Colors.amber, 3));
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_Overlay old) =>
-      old.grid != grid || old.tip != tip || old.points != points;
+  bool shouldRepaint(_Overlay old) => true;
 }

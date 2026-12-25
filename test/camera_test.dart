@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:dartverse/arena.dart';
 import 'package:dartverse/backup.dart';
 import 'package:dartverse/capture.dart';
+import 'package:dartverse/scan.dart';
 import 'package:dartverse/store.dart' as local;
 import 'package:dartverse/vision.dart';
 import 'package:dartverse/x01.dart';
@@ -181,6 +182,16 @@ void main() {
     gate.saving = false;
     expect(gate.begin(old), isFalse);
     expect(gate.begin(resumed), isTrue);
+  });
+  test('slow pictures still complete the countdown', () {
+    final pending = PendingThrow();
+    expect(
+      [
+        for (int t = 0; t <= 2400; t += 800)
+          pending.ready(t, Offset.zero, 'S5'),
+      ],
+      [false, false, false, true],
+    );
   });
   test('countdown requires continuous agreement and cancels on correction', () {
     final pending = PendingThrow();

@@ -13,7 +13,10 @@ Basis ist der stabilisierte X01-Stand af706e5 aus PR #1.
 - SQLite v3 ergänzt die vorhandenen Tabellen um Partien, Einstellungen, Freunde und Signaturen. Ergänzender JSON-Import validiert Würfe und berechnet Ergebnisse aus dem Verlauf.
 - SQLite v4 speichert Trefferdaten je Dart mit boardbezogenen Koordinaten, Quelle, Konfidenz und Zeitpunkt. Undo entfernt sie mit. Exporte enthalten sie, ältere Exporte bleiben lesbar.
 - Ein bereits gebuchter Dart wird abgewiesen, ohne die Eingabe zu blockieren.
-- Experimentelles Kamera-Scoring mit Ringsuche, Vierpunktkalibrierung, lokaler Bilderkennung, Korrektur und optionaler automatischer Buchung. Die Prüfung am echten Board steht aus.
+- Experimentelles Kamera-Scoring mit lokaler Bilderkennung, Korrektur und optionaler automatischer Buchung. Die Prüfung am echten Board steht aus.
+- Die Kalibrierung misst bis zu 20 Ecken an Doppel- und Triplering, verwirft Ausreißer und lässt sich punktweise nachjustieren. Bewegungen von Kamera oder Board beenden die Erkennung. Ältere Kalibrierungen einmal neu erstellen.
+- Zwei Verfahren erkennen Darts unabhängig voneinander, im Einzelbild und im Vergleich mit dem Bild vor dem Wurf. Automatisch gebucht wird nur bei Übereinstimmung. Schatten, Reflexe und Belichtungswechsel werden gefiltert, bisher nur an künstlichen Bildern geprüft.
+- Die Bildauswertung läuft in einem eigenen Isolate.
 - Gleichzeitige Zugriffe auf denselben Identitätsschlüssel werden gebündelt. Die Ergebnissignatur wird vor dem Speichern mit dem Spielstand abgeglichen.
 - Release-Build ohne Debug-Schlüssel, mit Ressourcenoptimierung und optionaler Produktionssignierung. Keine Internet-, Mikrofon- oder allgemeinen Speicherrechte im geprüften Android-Release-Manifest.
 - Tests unter Windows umfassen Spiellogik, Bot-Simulationen, Turnierbaum, Replay, SQLite-Migration und Import, QR-Signaturen, Geometrie und Widget-Layouts.
