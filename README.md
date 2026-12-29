@@ -2,7 +2,7 @@
 
 Lokale Darts-App mit Flutter für Android und iOS. Kostenlos, ohne Konto, Werbung oder Synchronisierungsdienst. Lizenz [AGPL-3.0](LICENSE).
 
-**Entwicklungsstand vor Freigabe.** Das Original-Logo ist integriert. Die produktive Android-Signierung und die Geräteabnahme fehlen. Eine unsignierte APK lässt sich nicht installieren. Keine bestehende Installation zur Fehlerbehebung löschen. Beim Wechsel vom Debug-Schlüssel auf einen anderen Schlüssel akzeptiert Android kein direktes Update. Vor einem Installationswechsel lokal exportieren und die Wiederherstellung getrennt testen.
+**Entwicklungsstand vor Freigabe.** Das Original-Logo ist integriert. Die Geräteabnahme fehlt. Der Android-Release-Schlüssel liegt außerhalb des Repositorys; ohne ihn (Umgebungsvariablen `DV_*`) entsteht eine unsignierte APK, die sich nicht installieren lässt. Keine bestehende Installation zur Fehlerbehebung löschen. Beim Wechsel vom Debug-Schlüssel auf einen anderen Schlüssel akzeptiert Android kein direktes Update. Vor einem Installationswechsel lokal exportieren und die Wiederherstellung getrennt testen.
 
 ## Spielen
 
@@ -91,7 +91,7 @@ Vor Installation den Zertifikatsfingerabdruck mit dem freigegebenen Fingerabdruc
 
 ## iOS und Branding
 
-Der Workflow [`.github/workflows/ios.yml`](.github/workflows/ios.yml) läuft nur von Hand: **Actions → iOS build (unsigned) → Run workflow** oder `gh workflow run ios.yml`. Er verwendet `macos-latest` und das fest gewählte Flutter 3.50.4, führt Format-Prüfung, `flutter analyze` und `flutter test` aus, baut ohne Signierung für Gerät und Simulator und startet den Gerätetest im Simulator. Die Apps liegen im Artefakt `dartverse-ios-unsigned`. Die Geräte-App ist **unsigniert** und lässt sich so nicht installieren. Bundle-ID `io.dartverse.dartverse`, Deployment-Target iOS 15.0.
+Der Workflow [`.github/workflows/ios.yml`](.github/workflows/ios.yml) läuft nur von Hand: **Actions → iOS build (unsigned) → Run workflow** oder `gh workflow run ios.yml`. Er verwendet `macos-latest` und das fest gewählte Flutter 3.50.4, führt Format-Prüfung, `flutter analyze` und `flutter test` aus, baut ohne Signierung für Gerät und Simulator, startet die App im Simulator und führt dort den Gerätetest als eigene App aus (Ergebnis aus dem Simulator-Protokoll). Bildschirmfotos und Protokolle liegen im Artefakt `dartverse-ios-diagnostics`. Die Apps liegen im Artefakt `dartverse-ios-unsigned`. Die Geräte-App ist **unsigniert** und lässt sich so nicht installieren. Bundle-ID `io.dartverse.dartverse`, Deployment-Target iOS 15.0.
 
 Für signierte Builds fehlen noch ein autorisiertes Apple-Developer-Team, Distributionszertifikat und Provisioning-Profil. Sie gehören in geschützte Actions-Secrets, nie ins Repository. Es gibt keinen Upload zu App Store oder TestFlight.
 

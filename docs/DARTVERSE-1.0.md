@@ -1,4 +1,31 @@
-# Dartverse 1.0 – Stand nach Teil 1–4
+# Dartverse 1.0 – Stand
+
+## Nachtrag 29.12.2026: Higher or Lower und Builds
+
+Version unverändert 1.0.0+2, unveröffentlicht. Die Abschnitte 1–10 darunter beschreiben den Stand vom 25.12.2026; wo sie abweichen, gilt dieser Nachtrag.
+
+**Neu:** Spielmodus **Higher or Lower** unter „Weitere Spiele“ (Regeln in der README). Kein neues Datenbankschema: Partien liegen wie andere Modi in `sessions`. Ältere App-Versionen lehnen Exporte ab, die Higher-or-Lower-Partien enthalten. Die Kamera wird in diesem Modus nicht angeboten.
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| `dart format`, `flutter analyze` (Linux und macOS) | ohne Befund |
+| `flutter test` (Linux und macOS) | 215 von 215 bestanden (189 vorhandene, 26 neue) |
+| Layout in Widgettests und Bildschirmfotos | schmale und große Displays, keine Überläufe |
+| Android `flutter build apk --release` | unsigniert und signiert gebaut; Signatur v2 mit `apksigner` geprüft |
+| Android-Gerätetest | **nicht ausgeführt**, kein Gerät verfügbar |
+| iOS Gerät `--release --no-codesign` (GitHub Actions, `macos-latest`) | gebaut, **unsigniert** |
+| iOS Simulator: Build, App-Start, `integration_test/device_test.dart` | bestanden, 2 von 2 ([Lauf 52472413524](https://github.com/tsukinahoshino/dartverse/actions/runs/52472413524), Commit `e80c61e`) |
+| iOS auf echtem Gerät | **nicht ausgeführt** |
+
+Der Gerätetest wurde angepasst: Er wartet vor dem erneuten Öffnen auf das Speichern, und iOS-Bedienungshilfen lassen ihn nicht mehr scheitern. `flutter test -d <Simulator>` blieb auf dem CI-Runner hängen, deshalb läuft der Test dort als App.
+
+**Signierung:** Für Android wurde ein neuer Release-Schlüssel erzeugt. Er und sein Passwort gehören nie ins Repository und müssen gesichert werden. Eine Installation mit anderem (Debug-)Schlüssel lässt sich nicht direkt aktualisieren: vorher exportieren. Für iOS fehlen Apple-Developer-Team, Distributionszertifikat und Provisioning-Profil. Kein Upload zu App Store oder TestFlight.
+
+Weiter offen: Kameraerkennung an echtem Board, Kamera, Fotoauswahl, Schlüsselbund, QR-Scanner und Dateiauswahl auf Hardware.
+
+---
+
+## Stand nach Teil 1–4 (25.12.2026)
 
 Stand: 25.12.2026, Version 1.0.0+2, unveröffentlicht. Code und Tests entsprechen Commit `018f0ed`. Darauf folgt nur noch diese Dokumentation.
 
