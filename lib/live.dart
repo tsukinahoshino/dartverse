@@ -160,6 +160,14 @@ class _LiveSheetState extends State<LiveSheet> {
           '${a.scores[player]}',
         ),
         ('Höchste Aufnahme', totals.isEmpty ? '–' : '${totals.reduce(max)}'),
+        if (a.mode == Mode.higherLower) ...[
+          (
+            'Trefferquote',
+            a.hitRate(player) == null ? '–' : '${a.hitRate(player)!.round()}%',
+          ),
+          ('Serie', '${a.streaks[player]}'),
+          ('Beste Serie', '${a.bestStreaks[player]}'),
+        ],
       ]),
       const SizedBox(height: 14),
       const Text('Letzte Aufnahmen', style: TextStyle(color: gold)),

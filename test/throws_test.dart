@@ -255,6 +255,7 @@ void main() {
       ], start: 301);
       final rng = Random(3);
       for (var i = 0; i < 200 && !arena.done; i++) {
+        if (arena.waiting) arena.predict(arena.possible(true));
         arena.hit(Hit(rng.nextInt(21)));
       }
       expect(arena.places, hasLength(arena.hits.length));

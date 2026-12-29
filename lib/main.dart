@@ -407,6 +407,7 @@ class _HomeState extends State<Home> {
                           Mode.cricket,
                           Mode.clock,
                           Mode.shanghai,
+                          Mode.higherLower,
                         ]),
                       });
                     },

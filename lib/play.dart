@@ -246,11 +246,20 @@ class _LobbyState extends State<Lobby> {
             onChanged: (v) => setState(() => bull = v),
           ),
         ] else if (mode != Mode.cricket)
-          select('Runden', rounds, [
-            if (mode == Mode.high || mode == Mode.free) 0,
-            for (var i = 1; i <= 20; i++) i,
-            if (mode != Mode.shanghai) ...[25, 30, 50, 100],
-          ], (v) => rounds = v),
+          select(
+            mode == Mode.higherLower ? 'Gewertete Aufnahmen' : 'Runden',
+            rounds,
+            [
+              if (mode == Mode.high || mode == Mode.free) 0,
+              for (var i = 1; i <= 20; i++) i,
+              if (mode != Mode.shanghai) ...[25, 30, 50, 100],
+            ],
+            (v) => rounds = v,
+          ),
+        if (mode == Mode.higherLower)
+          const Text(
+            'Der erste Wurf setzt deinen Zielwert. Danach vor jeder Aufnahme höher oder niedriger wählen. Gleichstand zählt nicht.',
+          ),
         const SizedBox(height: 20),
         FilledButton(
           onPressed: busy ? null : create,
@@ -304,7 +313,9 @@ class _PlayState extends State<Play> {
       c = Cheer.checkout;
     } else if (next.notice == 'Bust') {
       c = Cheer.bust;
-    } else if ((next.mode == Mode.high || next.mode == Mode.free) &&
+    } else if ((next.mode == Mode.high ||
+            next.mode == Mode.free ||
+            next.mode == Mode.higherLower) &&
         next.slot == 0 &&
         next.hits.length >= 3 &&
         next.hits
@@ -350,6 +361,24 @@ class _PlayState extends State<Play> {
         flash = (id: ++beat, hit: next.hits[before.hits.length]);
         cheer = earned(before, next);
       }
+    } catch (_) {
+      if (mounted) say('Nicht gespeichert. Spiel erneut öffnen.');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  /// Stores the prediction for the coming visit.
+  Future<void> predict(bool higher) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      fixing = null;
+      cheer = null;
+    });
+    try {
+      final next = s.arena.copy()..predict(higher);
+      s = await widget.store.record(s, next);
     } catch (_) {
       if (mounted) say('Nicht gespeichert. Spiel erneut öffnen.');
     } finally {
@@ -414,11 +443,49 @@ class _PlayState extends State<Play> {
     fixing: fixing,
     onFix: (i) => setState(() => fixing = i),
     onReplace: replace,
-    aim: aim,
+    aim: aim && !a.waiting,
     onEnter: (h) => change(h: h),
     flash: flash,
     hints: hints(a),
   );
+
+  String rate(Arena a, int i) => switch (a.hitRate(i)) {
+    final r? => '${r.round()} %',
+    null => '–',
+  };
+
+  /// Only directions that can still come true are offered.
+  Widget guessButton(Arena a, bool higher) {
+    if (!a.possible(higher)) return const SizedBox.shrink();
+    final style = FilledButton.styleFrom(
+      minimumSize: const Size(0, 56),
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+    );
+    final icon = Icon(higher ? Icons.arrow_upward : Icons.arrow_downward);
+    final label = FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(higher ? 'Höher' : 'Niedriger'),
+    );
+    void choose() => predict(higher);
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.all(2),
+        child: a.guess == higher
+            ? FilledButton.icon(
+                style: style,
+                onPressed: choose,
+                icon: icon,
+                label: label,
+              )
+            : OutlinedButton.icon(
+                style: style,
+                onPressed: choose,
+                icon: icon,
+                label: label,
+              ),
+      ),
+    );
+  }
 
   Widget button(String text, Hit h) => Expanded(
     child: Padding(
@@ -455,6 +522,11 @@ class _PlayState extends State<Play> {
         'Ziel ${['S', 'D', 'T'][m.index - Mode.singles.index]}${a.target}',
       Mode.shanghai => 'Ziel ${a.target} · S + D + T',
       Mode.bull => 'Bull oder Bullseye',
+      Mode.higherLower => switch ((a.references[a.turn], a.guess)) {
+        (null, _) => 'Startwurf · setzt deinen Zielwert',
+        (final t?, null) => 'Zielwert $t · höher oder niedriger?',
+        (final t?, final g?) => 'Ziel: ${g ? "höher" : "niedriger"} als $t',
+      },
       _ => g == null ? '' : route(g).map((h) => h.label).join(' → '),
     };
     return PopScope(
@@ -463,7 +535,8 @@ class _PlayState extends State<Play> {
         appBar: AppBar(
           title: FittedBox(fit: BoxFit.scaleDown, child: Text(m.label)),
           actions: [
-            if (!a.done)
+            // The experimental camera has not been verified for predictions.
+            if (!a.done && m != Mode.higherLower)
               IconButton(
                 icon: const Icon(Icons.camera_alt_outlined),
                 onPressed: busy
@@ -542,7 +615,11 @@ class _PlayState extends State<Play> {
                                     .headlineSmall,
                               ),
                               Text(
-                                a.notice.isEmpty ? 'Abgeschlossen' : a.notice,
+                                m == Mode.higherLower
+                                    ? '${a.scores.reduce(max)} Punkte'
+                                    : a.notice.isEmpty
+                                    ? 'Abgeschlossen'
+                                    : a.notice,
                               ),
                             ] else ...[
                               Text(
@@ -562,19 +639,30 @@ class _PlayState extends State<Play> {
                               ),
                               Text(
                                 hint,
+                                textAlign: TextAlign.center,
                                 style: const TextStyle(
                                   color: gold,
                                   fontSize: 18,
                                 ),
                               ),
+                              if (m == Mode.higherLower)
+                                Text(
+                                  'Quote ${rate(a, a.turn)} · Serie ${a.streaks[a.turn]} · Beste ${a.bestStreaks[a.turn]}',
+                                  textAlign: TextAlign.center,
+                                ),
                               Text(
-                                g == null
+                                m == Mode.higherLower
+                                    ? '${a.round == 1 ? "Startwurf" : "Runde ${a.round - 1} von ${a.rounds}"} · Dart ${a.slot + 1}'
+                                    : g == null
                                     ? 'Runde ${a.round} · Dart ${a.slot + 1}'
                                     : 'First to ${g.rules.legTarget} Legs · ${g.rules.setTarget} Sets',
                               ),
                               if (a.notice.isNotEmpty)
                                 Text(
-                                  a.notice,
+                                  // The outcome belongs to the last thrower.
+                                  m == Mode.higherLower
+                                      ? '${name(a.ids[a.places.last.player])}: ${a.notice}'
+                                      : a.notice,
                                   style: const TextStyle(color: gold),
                                 ),
                               // Includes the answers of a bot.
@@ -618,10 +706,16 @@ class _PlayState extends State<Play> {
                             ],
                           ),
                         ),
+                    if (a.predicting && a.slot == 0)
+                      Row(
+                        children: [guessButton(a, true), guessButton(a, false)],
+                      ),
                     if (!a.done) ...[
                       if (boardFirst(box.biggest, aim: aim, fixing: fixing))
                         boardView(a, turn, box.biggest),
-                      if (aim) ...[
+                      if (a.waiting && fixing == null)
+                        const SizedBox.shrink()
+                      else if (aim) ...[
                         const Text(aimHelp, style: TextStyle(fontSize: 12.5)),
                         Row(
                           children: [
@@ -677,7 +771,9 @@ class _PlayState extends State<Play> {
                         ListTile(
                           title: Text(name(id)),
                           subtitle: Text(
-                            '${a.darts[i]} Darts · ${m.training && m != Mode.free ? "Treffer" : "Punkte"} ${a.scores[i]}',
+                            m == Mode.higherLower
+                                ? 'Punkte ${a.scores[i]} · Quote ${rate(a, i)} (${a.scores[i]}/${a.attempts[i]}) · beste Serie ${a.bestStreaks[i]} · Zielwert ${a.references[i] ?? "–"}'
+                                : '${a.darts[i]} Darts · ${m.training && m != Mode.free ? "Treffer" : "Punkte"} ${a.scores[i]}',
                           ),
                         ),
                     if (m.duel) ...[

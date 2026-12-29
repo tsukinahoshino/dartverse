@@ -85,6 +85,7 @@ Arena playToEnd(Mode mode) {
   for (var i = 0; i < 3000 && !a.done; i++) {
     a.auto(rng);
     if (!a.done) {
+      if (a.waiting) a.predict(a.possible(true));
       // Like the screens, every dart of a human carries a source.
       a.hit(useful(a, i, rng).entered);
     }

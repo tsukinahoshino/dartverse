@@ -117,7 +117,9 @@ class _TrendsState extends State<Trends> {
               date: s.created,
               value: (a.mode == Mode.clock ? a.darts[i] : a.scores[i])
                   .toDouble(),
-              label: a.mode == Mode.clock
+              label: a.mode == Mode.higherLower
+                  ? 'Punkte · Quote ${a.hitRate(i)?.round() ?? 0} % · Serie ${a.bestStreaks[i]}'
+                  : a.mode == Mode.clock
                   ? (a.winners.contains(id) ? 'Ziel' : 'Darts')
                   : a.mode.duel
                   ? (a.winners.contains(id) ? 'Sieger · Siege' : 'Siege')
@@ -139,6 +141,25 @@ class _TrendsState extends State<Trends> {
             final i = a.ids.indexOf(id);
             final visits = a.darts[i] ~/ 3;
             byRounds[visits] = max(byRounds[visits] ?? 0, a.scores[i]);
+          }
+        }
+        // Higher or Lower: points compare only between equal round counts.
+        final points = <int, int>{};
+        var streak = 0, correct = 0, attempts = 0;
+        if (mode == Mode.higherLower.label) {
+          for (final s in sessions) {
+            final a = s.arena;
+            if (a.mode != Mode.higherLower ||
+                !a.done ||
+                !recent(s.created) ||
+                !a.ids.contains(id)) {
+              continue;
+            }
+            final i = a.ids.indexOf(id);
+            points[a.rounds] = max(points[a.rounds] ?? 0, a.scores[i]);
+            streak = max(streak, a.bestStreaks[i]);
+            correct += a.scores[i];
+            attempts += a.attempts[i];
           }
         }
         final records = rows
@@ -184,11 +205,21 @@ class _TrendsState extends State<Trends> {
                 '${e.key} Runden · Rekord ${e.value}',
                 style: const TextStyle(color: mint),
               ),
+            for (final e in points.entries)
+              Text(
+                '${e.key} Wertungen · Rekord ${e.value} Punkte',
+                style: const TextStyle(color: mint),
+              ),
+            if (attempts > 0)
+              Text(
+                'Beste Serie $streak · Trefferquote ${(100 * correct / attempts).round()} %',
+                style: const TextStyle(color: gold, fontSize: 19),
+              ),
             if (total['matches']! > 0 || total['darts']! > 0) ...[
               summary(total),
               Text('Höchstes Finish  $best    ·    Sets  $sets'),
             ],
-            if (records.isNotEmpty)
+            if (records.isNotEmpty && mode != Mode.higherLower.label)
               Text(
                 'Bestleistung · ${records.reduce(mode == Mode.clock.label ? min : max).toStringAsFixed(1)}',
                 style: const TextStyle(color: gold, fontSize: 19),

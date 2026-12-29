@@ -7,6 +7,7 @@ enum Mode {
   cricket('Cricket'),
   clock('Around the Clock'),
   shanghai('Shanghai'),
+  higherLower('Higher or Lower'),
   singles('Singles'),
   doubles('Doubles'),
   triples('Triples'),
@@ -131,6 +132,14 @@ class Arena {
   late final marks = List.generate(ids.length, (_) => <int, int>{});
   final hits = <Hit>[];
 
+  /// Higher or Lower: one prediction per scored visit in playing order, true
+  /// means higher. The last one may still wait for its first dart.
+  final guesses = <bool>[];
+  late final references = List<int?>.filled(ids.length, null);
+  late final attempts = List.filled(ids.length, 0);
+  late final streaks = List.filled(ids.length, 0);
+  late final bestStreaks = List.filled(ids.length, 0);
+
   /// Parallel to [hits]. Leg and visit numbers run on across paired matches.
   final places = <Place>[];
   final _booked = <String>{};
@@ -199,6 +208,56 @@ class Arena {
     _ => (round - 1) % 20 + 1,
   };
   bool get endless => mode == Mode.high || mode == Mode.free;
+
+  /// The first visit of each player only sets the reference.
+  bool get predicting => mode == Mode.higherLower && !done && round > 1;
+  int get _scored => (round - 2) * ids.length + turn;
+
+  /// Prediction for the running or coming visit.
+  bool? get guess =>
+      predicting && _scored < guesses.length ? guesses[_scored] : null;
+
+  /// No dart can be booked before the prediction.
+  bool get waiting => predicting && guess == null;
+
+  /// Nothing is higher than 180 or lower than 0.
+  bool possible(bool higher) => references[turn] != (higher ? 180 : 0);
+
+  /// Chooses or changes the prediction until the first dart of the visit.
+  void predict(bool higher) {
+    if (!predicting || slot != 0 || !possible(higher)) {
+      throw StateError('Keine Vorhersage möglich');
+    }
+    if (_scored < guesses.length) {
+      guesses[_scored] = higher;
+    } else {
+      guesses.add(higher);
+    }
+  }
+
+  /// Share of correct predictions in percent, null before the first one.
+  double? hitRate(int i) =>
+      attempts[i] == 0 ? null : 100 * scores[i] / attempts[i];
+
+  void _judge(int i) {
+    final sum = hits.skip(hits.length - 3).fold(0, (n, h) => n + h.value);
+    final before = references[i];
+    references[i] = sum;
+    if (round == 1) return;
+    attempts[i]++;
+    final higher = guesses[_scored];
+    if (sum != before && sum > before! == higher) {
+      scores[i]++;
+      bestStreaks[i] = max(bestStreaks[i], ++streaks[i]);
+      notice = 'Richtig · +1';
+    } else {
+      streaks[i] = 0;
+      notice = sum == before
+          ? 'Gleichstand · kein Punkt'
+          : 'Falsch · kein Punkt';
+    }
+  }
+
   void stop() {
     if (!endless ||
         rounds != 0 ||
@@ -220,6 +279,7 @@ class Arena {
 
   void hit(Hit h) {
     if (done) throw StateError('Beendet');
+    if (waiting) throw StateError('Erst Höher oder Niedriger wählen');
     if (h.mark != null && !_booked.add(h.mark!.id)) {
       throw StateError('Dart bereits gebucht');
     }
@@ -309,6 +369,8 @@ class Arena {
         }
       case Mode.bull:
         if (n == 25) scores[i]++;
+      case Mode.higherLower:
+        if (slot == 3) _judge(i);
       case Mode.singles:
       case Mode.doubles:
       case Mode.triples:
@@ -322,7 +384,9 @@ class Arena {
       slot = 0;
       turn = (i + 1) % ids.length;
       if (turn == 0) {
-        if (round == rounds && mode != Mode.clock && mode != Mode.cricket) {
+        // Higher or Lower adds the reference round to the scored ones.
+        final last = mode == Mode.higherLower ? rounds + 1 : rounds;
+        if (round == last && mode != Mode.clock && mode != Mode.cricket) {
           _rank();
         } else {
           round++;
@@ -354,6 +418,8 @@ class Arena {
     'sets': sets,
     'start': start,
     'hits': [for (final h in hits) h.json],
+    // Only this mode adds the key, older payloads stay byte for byte.
+    if (mode == Mode.higherLower) 'guesses': guesses,
     'done': done,
   };
   factory Arena.read(
@@ -370,7 +436,11 @@ class Arena {
       sets: j['sets'],
       start: j['start'],
     );
-    readHits(j['hits'], marks).forEach(a.hit);
+    final guesses = List<bool>.from(j['guesses'] as List? ?? const []);
+    a._play(readHits(j['hits'], marks), guesses);
+    if (a.guesses.length != guesses.length) {
+      throw const FormatException('Vorhersagen');
+    }
     if (j['done'] == true && !a.done) a.stop();
     if (a.done != j['done']) throw FormatException('Status');
     return a;
@@ -393,6 +463,12 @@ class Arena {
       for (final (i, place) in places.indexed) {
         if (next.places[i] != place) return null;
       }
+      // A waiting prediction was made against the old reference.
+      if (next.guess != null &&
+          next.slot == 0 &&
+          next.references[next.turn] != references[turn]) {
+        next.guesses.removeLast();
+      }
       return next;
     } on StateError {
       return null;
@@ -402,6 +478,17 @@ class Arena {
   Arena? undo() {
     final end = _lastHuman;
     return end == null ? null : _replay(hits.take(end));
+  }
+
+  /// Books [darts], each scored visit preceded by its prediction.
+  void _play(Iterable<Hit> darts, List<bool> predictions) {
+    bool due() => predicting && slot == 0 && _scored < predictions.length;
+    for (final h in darts) {
+      if (due()) predict(predictions[_scored]);
+      hit(h);
+    }
+    // A prediction still waiting for its visit.
+    if (due() && possible(predictions[_scored])) predict(predictions[_scored]);
   }
 
   Arena _replay(Iterable<Hit> darts) {
@@ -415,7 +502,7 @@ class Arena {
       sets: sets,
       start: start,
     );
-    darts.forEach(next.hit);
+    next._play(darts, guesses);
     return next;
   }
 }
