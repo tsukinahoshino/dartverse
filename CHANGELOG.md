@@ -1,6 +1,11 @@
 # Änderungen
 
-## 1.0.0+2 – in Prüfung, unveröffentlicht
+## 1.0.1+3
+
+- In-App-Updater für Android: sucht in den GitHub-Releases, lädt neue Versionen automatisch, prüft die SHA-256-Summe und startet nach Bestätigung die Installation. Abschaltbar unter Einstellungen.
+- Die App hat dafür erstmals Internetzugriff. Profile und Spieldaten werden nicht gesendet.
+
+## 1.0.0+2
 
 Basis ist der stabilisierte X01-Stand af706e5 aus PR #1.
 

@@ -1,8 +1,14 @@
-# Dartverse 1.0.0
+# Dartverse 1.0.1
 
 Lokale Darts-App mit Flutter für Android und iOS. Kostenlos, ohne Konto, Werbung oder Synchronisierungsdienst. Lizenz [AGPL-3.0](LICENSE).
 
 **Entwicklungsstand vor Freigabe.** Das Original-Logo ist integriert. Die Geräteabnahme fehlt. Der Android-Release-Schlüssel liegt außerhalb des Repositorys; ohne ihn (Umgebungsvariablen `DV_*`) entsteht eine unsignierte APK, die sich nicht installieren lässt. Keine bestehende Installation zur Fehlerbehebung löschen. Beim Wechsel vom Debug-Schlüssel auf einen anderen Schlüssel akzeptiert Android kein direktes Update. Vor einem Installationswechsel lokal exportieren und die Wiederherstellung getrennt testen.
+
+## Updates (Android)
+
+Die App fragt beim Start und bei der Rückkehr (höchstens alle sechs Stunden) das neueste GitHub-Release ab, lädt eine neuere APK selbst herunter und weist darauf hin. Installiert wird erst nach deiner Bestätigung; beim ersten Mal verlangt Android zusätzlich die Erlaubnis „Unbekannte Apps installieren“ für Dartverse. Abschalten: **Einstellungen → Updates automatisch laden**. Der Download ist rund 73 MB groß, auch über mobile Daten.
+
+Ein Release braucht einen Tag wie `v1.0.1+3` (Version und Build-Nummer aus `pubspec.yaml`, Build-Nummer immer höher als zuvor) und eine APK als Anhang, **signiert mit demselben Schlüssel** wie die installierte App. iOS hat keinen In-App-Updater.
 
 ## Spielen
 

@@ -19,7 +19,7 @@ void main() {
     expect(gradle, isNot(contains('getByName("debug")')));
     expect(
       File('pubspec.yaml').readAsStringSync(),
-      contains('version: 1.0.0+2'),
+      contains('version: 1.0.1+3'),
     );
   });
   test('seeded scoring rates improve with difficulty', () {

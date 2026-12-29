@@ -14,6 +14,8 @@ import 'package:sqflite/sqflite.dart';
 import 'store.dart' as local;
 import 'setup.dart';
 import 'score.dart';
+import 'update.dart';
+import 'update_card.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -92,10 +94,63 @@ class _HomeState extends State<Home> {
   // Bottom bar: 0 online, 1 start, 2 statistics.
   int tab = 1;
   local.Store get store => widget.store;
+  late final AppLifecycleListener lifecycle;
+  bool announced = false;
+
   @override
   void initState() {
     super.initState();
     load();
+    updater.addListener(announce);
+    lifecycle = AppLifecycleListener(onResume: checkForUpdate);
+    checkForUpdate();
+  }
+
+  @override
+  void dispose() {
+    updater.removeListener(announce);
+    lifecycle.dispose();
+    super.dispose();
+  }
+
+  void checkForUpdate() {
+    if (defaults.value['updates'] != false) updater.auto();
+  }
+
+  /// Points to a finished download once, but never over a running game.
+  void announce() {
+    final release = updater.release;
+    if (announced ||
+        updater.file == null ||
+        release == null ||
+        !mounted ||
+        people?.isNotEmpty != true ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    announced = true;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Update ${release.version}'),
+        content: const Text(
+          'Die neue Version ist heruntergeladen. Deine Daten bleiben erhalten.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Später'),
+          ),
+          FilledButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              installUpdate(context);
+            },
+            child: const Text('Installieren'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> load() async {
@@ -376,7 +431,7 @@ class _HomeState extends State<Home> {
             ),
             const SizedBox(height: 8),
             const Text(
-              'Noch nicht verfügbar. Dartverse läuft komplett auf deinem Gerät, ohne Konto und Server.',
+              'Noch nicht verfügbar. Dartverse speichert alles auf deinem Gerät, ohne Konto.',
               textAlign: TextAlign.center,
             ),
           ],
@@ -530,6 +585,7 @@ class _HomeState extends State<Home> {
               if (tab == 0) ...onlineTab(),
               if (tab == 2) ...statsTab(),
               if (tab == 1) ...[
+                const UpdateCard(),
                 Text(
                   'Hallo, ${list.first.name}',
                   style: Theme.of(context).textTheme.headlineSmall,

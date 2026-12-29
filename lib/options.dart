@@ -6,6 +6,8 @@ import 'backup.dart';
 import 'x01.dart';
 import 'palette.dart';
 import 'announcements.dart';
+import 'update.dart';
+import 'update_card.dart';
 
 final defaults = ValueNotifier<Map<String, dynamic>>({});
 
@@ -26,6 +28,7 @@ class _OptionsState extends State<Options> {
     'sets': 1,
     'contrast': false,
     'large': false,
+    'updates': true,
     ...defaults.value,
   };
   bool busy = false;
@@ -117,6 +120,7 @@ class _OptionsState extends State<Options> {
           for (final (id, title) in [
             ('contrast', 'Tiefschwarzer Hintergrund'),
             ('large', 'Größere Schrift'),
+            if (Updater.supported) ('updates', 'Updates automatisch laden'),
           ])
             SwitchListTile(
               title: Text(title),
@@ -152,6 +156,21 @@ class _OptionsState extends State<Options> {
                 ),
             ],
           ),
+          if (Updater.supported)
+            OutlinedButton(
+              onPressed: () => action(() async {
+                switch (await updater.check()) {
+                  case Outcome.current:
+                    return 'Du hast die neueste Version';
+                  case Outcome.failed:
+                    return 'Update-Suche fehlgeschlagen. Internet prüfen.';
+                  case Outcome.ready:
+                    if (mounted) await installUpdate(context);
+                    return 'Update heruntergeladen';
+                }
+              }),
+              child: const Text('Nach Updates suchen'),
+            ),
           const Divider(),
           const Text(
             'Backup · unverschlüsselte JSON-Datei mit Profilen, Bildern und Spielständen. Privat aufbewahren. Schlüssel und Freundesverknüpfungen bleiben auf diesem Gerät.',
@@ -181,16 +200,16 @@ class _OptionsState extends State<Options> {
           const ListTile(
             title: Text('Datenschutz'),
             subtitle: Text(
-              'Lokale SQLite-Daten. Keine Registrierung, Analyse oder Serversynchronisierung. Kamera nur auf Anforderung.',
+              'Lokale SQLite-Daten. Keine Registrierung, Analyse oder Serversynchronisierung. Kamera nur auf Anforderung. Unter Android fragt die Update-Suche bei GitHub nach der neuesten Version; GitHub sieht dabei deine IP-Adresse, Spieldaten werden nicht gesendet.',
             ),
           ),
           ListTile(
-            title: const Text('Dartverse 1.0.0 · AGPL-3.0'),
+            title: const Text('Dartverse 1.0.1 · AGPL-3.0'),
             subtitle: const Text('github.com/tsukinahoshino/dartverse'),
             onTap: () => showLicensePage(
               context: context,
               applicationName: 'Dartverse',
-              applicationVersion: '1.0.0',
+              applicationVersion: '1.0.1',
             ),
           ),
         ],
