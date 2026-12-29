@@ -69,7 +69,9 @@ jobs:
           path: dist/*.zip
           if-no-files-found: error
 
-      - name: Integration test on a simulator
+      # Does the packaged app start at all? Independent of the test tooling.
+      - name: Launch on a simulator
+        timeout-minutes: 10
         run: |
           udid=$(xcrun simctl list devices available --json | python3 -c '
           import json, sys
@@ -77,6 +79,35 @@ jobs:
           phones = [d["udid"] for r, devices in sorted(runtimes.items(), reverse=True)
                     if ".iOS-" in r for d in devices if d["name"].startswith("iPhone")]
           print(phones[0])')
+          echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
           xcrun simctl boot "$udid"
           xcrun simctl bootstatus "$udid"
-          flutter test integration_test/device_test.dart -d "$udid"
+          mkdir -p diagnostics
+          xcrun simctl install "$udid" build/ios/iphonesimulator/Runner.app
+          xcrun simctl launch "$udid" io.dartverse.dartverse
+          sleep 30
+          xcrun simctl io "$udid" screenshot diagnostics/launch.png
+          # Fails when the app is no longer running.
+          xcrun simctl terminate "$udid" io.dartverse.dartverse
+
+      - name: Integration test on a simulator
+        timeout-minutes: 20
+        run: |
+          set -o pipefail
+          flutter test integration_test/device_test.dart -d "$SIMULATOR" \
+            --verbose --reporter expanded 2>&1 | tee diagnostics/integration.log
+
+      - name: Collect simulator diagnostics
+        if: always() && env.SIMULATOR != ''
+        timeout-minutes: 5
+        run: |
+          xcrun simctl io "$SIMULATOR" screenshot diagnostics/after.png || true
+          xcrun simctl spawn "$SIMULATOR" log show --last 25m --style compact \
+            --predicate 'process == "Runner"' | tail -n 3000 > diagnostics/runner.log || true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: dartverse-ios-diagnostics
+          path: diagnostics
+          if-no-files-found: ignore
