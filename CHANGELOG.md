@@ -4,6 +4,7 @@
 
 Basis ist der stabilisierte X01-Stand af706e5 aus PR #1.
 
+- Neue Navigation: Leiste unten (Online, Start, Statistik), farbige Spielkarten auf der Startseite und ein Seitenmenü mit allen Bereichen. Online-Spiele sind noch nicht enthalten.
 - Neuer Modus Higher or Lower unter „Weitere Spiele“, allein oder mit mehreren lokalen Profilen, mit Undo, Wiederaufnahme, Statistik und Backup. Keine Schemaänderung.
 - Manuell startbarer iOS-Workflow für unsignierte Geräte- und Simulator-Builds.
 - Lange Bot-Turniere brechen nach 100.000 Würfen über mehrere Legs hinweg nicht mehr ab. Undo wird erst nach dem ersten menschlichen Wurf aktiv.

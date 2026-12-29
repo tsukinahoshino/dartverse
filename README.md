@@ -6,6 +6,8 @@ Lokale Darts-App mit Flutter für Android und iOS. Kostenlos, ohne Konto, Werbun
 
 ## Spielen
 
+Unten wechselt man zwischen **Online**, **Start** und **Statistik**. Start zeigt „Game On“, offene Matches und die Spielarten. Das Menü oben links (☰) enthält alle Bereiche. Online-Spiele gibt es noch nicht; unter **Online** stehen die Freundescodes.
+
 Das erste Profil ist das Hauptprofil. Unter **Profil** Namen und Bilder pflegen. **Einstellungen** enthält Standardwerte für X01, optionales Profilgewicht, Darstellung, Backup und Datenschutz. Das Gewicht verändert keine Scores.
 
 - **Neues Match** startet X01 mit 301, 501, 701 oder eigenem Startwert. Die Auswahlreihenfolge bestimmt den Anwurf. Der Wechsel pro Leg gilt auch über Setgrenzen. Best of N verwendet ein ungerades N mit Ziel N ~/ 2 + 1, auch bei mehr als zwei Spielern. First to setzt die Zielzahl direkt.
