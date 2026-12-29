@@ -90,12 +90,26 @@ jobs:
           # Fails when the app is no longer running.
           xcrun simctl terminate "$udid" io.dartverse.dartverse
 
+      # "flutter test -d" waits for the debug service address and misses it on
+      # CI simulators. So the tests run as the app itself and report to the log.
       - name: Integration test on a simulator
         timeout-minutes: 20
         run: |
-          set -o pipefail
-          flutter test integration_test/device_test.dart -d "$SIMULATOR" \
-            --verbose --reporter expanded 2>&1 | tee diagnostics/integration.log
+          flutter build ios --simulator --debug --target integration_test/device_test.dart
+          xcrun simctl uninstall "$SIMULATOR" io.dartverse.dartverse
+          xcrun simctl install "$SIMULATOR" build/ios/iphonesimulator/Runner.app
+          xcrun simctl launch "$SIMULATOR" io.dartverse.dartverse
+          for _ in $(seq 40); do
+            sleep 15
+            xcrun simctl spawn "$SIMULATOR" log show --last 15m --style compact \
+              --predicate 'process == "Runner" AND eventMessage BEGINSWITH "flutter:"' \
+              > diagnostics/integration.log
+            if grep -qE 'All tests passed|Some tests failed' diagnostics/integration.log; then
+              break
+            fi
+          done
+          cat diagnostics/integration.log
+          grep -q 'All tests passed' diagnostics/integration.log
 
       - name: Collect simulator diagnostics
         if: always() && env.SIMULATOR != ''
