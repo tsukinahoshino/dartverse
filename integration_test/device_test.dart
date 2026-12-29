@@ -33,6 +33,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('A gewinnt'), findsOneWidget);
     expect(find.byType(Analysis), findsOneWidget);
+    // The winner shows before the native write is done; wait for it.
+    for (var i = 0; i < 100 && (await db.db.query('results')).isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     await db.db.close();
     db = await local.Store.open(databaseFactory, path);
     expect((await db.stats(ids.first))['matches'], 1);
