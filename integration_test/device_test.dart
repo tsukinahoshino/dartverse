@@ -8,7 +8,10 @@ import 'package:dartverse/store.dart' as local;
 import 'package:dartverse/x01.dart';
 
 void main() {
-  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  // iOS may switch accessibility on during a test. Flutter then holds its own
+  // semantics handle and fails the test for not disposing it.
+  binding.platformDispatcher.semanticsEnabledTestValue = false;
   testWidgets('native SQLite persists checkout across reopen', (tester) async {
     final path = '${await getDatabasesPath()}/dv-test-${local.newId()}.db';
     var db = await local.Store.open(databaseFactory, path);
