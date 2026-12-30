@@ -1,5 +1,11 @@
 # Änderungen
 
+## 1.0.2+4
+
+- Auswahlfelder unter „Gegen Computer“, Turniere, Weitere Spiele, Einstellungen und Neues Match haben wieder Abstand.
+- Leere Trennfläche auf Spielseiten mit nur einem Modus entfernt.
+- System-Navigationsleiste bleibt dunkel, auch wenn das Handy im hellen Modus ist.
+
 ## 1.0.1+3
 
 - In-App-Updater für Android: sucht in den GitHub-Releases, lädt neue Versionen automatisch, prüft die SHA-256-Summe und startet nach Bestätigung die Installation. Abschaltbar unter Einstellungen.

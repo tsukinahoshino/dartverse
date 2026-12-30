@@ -139,6 +139,25 @@ void main() {
     }
   });
 
+  testWidgets('dropdowns do not run into each other', (t) async {
+    await start(t, const Size(390, 1400), 1);
+    for (final page in ['Gegen Computer', 'Einstellungen']) {
+      await fromMenu(t, page);
+      await drain(t);
+      final fields = find.byType(DropdownButtonFormField<int>);
+      expect(fields.evaluate().length, greaterThan(3), reason: page);
+      for (var i = 1; i < fields.evaluate().length; i++) {
+        final gap =
+            t.getTopLeft(fields.at(i)).dy -
+            t.getBottomLeft(fields.at(i - 1)).dy;
+        expect(gap, greaterThanOrEqualTo(12), reason: '$page $i');
+      }
+      await t.pageBack();
+      await t.pumpAndSettle();
+      await drain(t);
+    }
+  });
+
   testWidgets('friends open from the online page', (t) async {
     await start(t, const Size(390, 844), 1);
     await tap(t, bar('Online'));

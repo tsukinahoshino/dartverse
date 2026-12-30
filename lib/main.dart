@@ -5,6 +5,7 @@ import 'options.dart';
 import 'trends.dart';
 import 'profile.dart';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'palette.dart';
@@ -70,7 +71,17 @@ class Dartverse extends StatelessWidget {
         scaffoldBackgroundColor: prefs["contrast"] == true
             ? Colors.black
             : const Color(0xff081221),
-        appBarTheme: const AppBarTheme(backgroundColor: Color(0xff081221)),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xff081221),
+          // The system bars stay dark when the phone itself is in light mode.
+          systemOverlayStyle: SystemUiOverlayStyle(
+            statusBarBrightness: Brightness.dark,
+            statusBarIconBrightness: Brightness.light,
+            systemNavigationBarColor: Color(0xff081221),
+            systemNavigationBarIconBrightness: Brightness.light,
+            systemNavigationBarContrastEnforced: false,
+          ),
+        ),
         inputDecorationTheme: const InputDecorationTheme(
           border: OutlineInputBorder(),
         ),

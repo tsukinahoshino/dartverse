@@ -1,4 +1,4 @@
-# Dartverse 1.0.1
+# Dartverse 1.0.2
 
 Lokale Darts-App mit Flutter für Android und iOS. Kostenlos, ohne Konto, Werbung oder Synchronisierungsdienst. Lizenz [AGPL-3.0](LICENSE).
 

@@ -107,19 +107,22 @@ class _LobbyState extends State<Lobby> {
     List<int> values,
     ValueChanged<int> update, {
     List<String>? labels,
-  }) => DropdownButtonFormField<int>(
-    key: ValueKey('$title$v'),
-    initialValue: v,
-    isExpanded: true,
-    decoration: InputDecoration(labelText: title),
-    items: [
-      for (final n in values)
-        DropdownMenuItem(
-          value: n,
-          child: Text(labels?[n] ?? (n == 0 ? 'Offen' : '$n')),
-        ),
-    ],
-    onChanged: (n) => setState(() => update(n!)),
+  }) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: DropdownButtonFormField<int>(
+      key: ValueKey('$title$v'),
+      initialValue: v,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: title),
+      items: [
+        for (final n in values)
+          DropdownMenuItem(
+            value: n,
+            child: Text(labels?[n] ?? (n == 0 ? 'Offen' : '$n')),
+          ),
+      ],
+      onChanged: (n) => setState(() => update(n!)),
+    ),
   );
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -176,7 +179,10 @@ class _LobbyState extends State<Lobby> {
                 ),
             ],
           ),
-        const Divider(height: 30),
+        if (widget.modes.length > 1)
+          const Divider(height: 30)
+        else
+          const SizedBox(height: 8),
         const Text(
           'Teilnehmer',
           style: TextStyle(color: mint, fontWeight: FontWeight.bold),

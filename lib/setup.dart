@@ -57,11 +57,14 @@ class _SetupState extends State<Setup> {
     ],
   );
   Widget number(String label, String initial, ValueChanged<String> change) =>
-      TextFormField(
-        initialValue: initial,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        decoration: InputDecoration(labelText: label),
-        onChanged: change,
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: TextFormField(
+          initialValue: initial,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(labelText: label),
+          onChanged: change,
+        ),
       );
   Widget series(
     String label,

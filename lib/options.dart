@@ -52,14 +52,17 @@ class _OptionsState extends State<Options> {
     String label,
     List<int> items, [
     List<String>? names,
-  ]) => DropdownButtonFormField<int>(
-    initialValue: values[key],
-    decoration: InputDecoration(labelText: label),
-    items: [
-      for (final v in items)
-        DropdownMenuItem(value: v, child: Text(names?[v] ?? '$v')),
-    ],
-    onChanged: (v) => values[key] = v,
+  ]) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: DropdownButtonFormField<int>(
+      initialValue: values[key],
+      decoration: InputDecoration(labelText: label),
+      items: [
+        for (final v in items)
+          DropdownMenuItem(value: v, child: Text(names?[v] ?? '$v')),
+      ],
+      onChanged: (v) => values[key] = v,
+    ),
   );
   Future<void> weight(local.Profile p) async {
     final data = await widget.store.pref(p.id);
@@ -105,16 +108,18 @@ class _OptionsState extends State<Options> {
         children: [
           const Text('X01 · Standardregeln', style: TextStyle(color: mint)),
           choice('start', 'Startscore', [301, 501, 701]),
-          choice('entry', 'In', [
-            0,
-            1,
-            2,
-          ], Entry.values.map((e) => e.name).toList()),
-          choice('exit', 'Out', [
-            0,
-            1,
-            2,
-          ], Exit.values.map((e) => e.name).toList()),
+          choice(
+            'entry',
+            'In',
+            [0, 1, 2],
+            const ['Single', 'Double', 'Triple'],
+          ),
+          choice(
+            'exit',
+            'Out',
+            [0, 1, 2],
+            const ['Single', 'Double', 'Master'],
+          ),
           choice('legs', 'Legs · First to', [1, 2, 3, 4, 5]),
           choice('sets', 'Sets · First to', [1, 2, 3, 4, 5]),
           for (final (id, title) in [
@@ -204,12 +209,12 @@ class _OptionsState extends State<Options> {
             ),
           ),
           ListTile(
-            title: const Text('Dartverse 1.0.1 · AGPL-3.0'),
+            title: const Text('Dartverse 1.0.2 · AGPL-3.0'),
             subtitle: const Text('github.com/tsukinahoshino/dartverse'),
             onTap: () => showLicensePage(
               context: context,
               applicationName: 'Dartverse',
-              applicationVersion: '1.0.1',
+              applicationVersion: '1.0.2',
             ),
           ),
         ],

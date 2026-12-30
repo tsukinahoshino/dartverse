@@ -177,6 +177,7 @@ class _TrendsState extends State<Trends> {
               ],
               onChanged: (v) => setState(() => id = v!),
             ),
+            const SizedBox(height: 12),
             DropdownButtonFormField<String>(
               initialValue: mode,
               isExpanded: true,
