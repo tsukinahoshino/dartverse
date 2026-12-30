@@ -3,7 +3,6 @@ import 'package:file_picker/file_picker.dart';
 
 import 'store.dart' as local;
 import 'backup.dart';
-import 'x01.dart';
 import 'palette.dart';
 import 'announcements.dart';
 import 'update.dart';
