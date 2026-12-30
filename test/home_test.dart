@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:dartverse/backup.dart';
 import 'package:dartverse/main.dart';
 import 'package:dartverse/play.dart';
 import 'package:dartverse/social.dart';
@@ -137,6 +138,47 @@ void main() {
         reason: title,
       );
     }
+  });
+
+  testWidgets('a match can be played alone', (t) async {
+    final store = await start(t, const Size(390, 844), 1);
+    await fromMenu(t, 'Neues Match');
+    await tap(t, find.text('Eigener'));
+    await t.enterText(
+      find.widgetWithText(TextFormField, 'Eigener Score'),
+      '40',
+    );
+    await t.scrollUntilVisible(
+      find.widgetWithText(FilledButton, 'Match starten'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tap(t, find.widgetWithText(FilledButton, 'Match starten'));
+    await settle(t, find.byTooltip('Undo'));
+    await t.pumpAndSettle();
+    await tap(t, find.text('Double'));
+    await tap(t, find.widgetWithText(FilledButton, '20'));
+    await drain(t);
+    expect(find.textContaining('· 1 Darts'), findsOneWidget);
+    expect(find.textContaining('gewinnt'), findsNothing);
+    final stats = (await t.runAsync(() async {
+      return store.stats((await store.profiles()).single.id);
+    }))!;
+    expect((stats['wins'], stats['matches'], stats['darts']), (1, 0, 1));
+    // The backup takes a solo match back.
+    final copy = (await t.runAsync(() async {
+      final dir = await Directory.systemTemp.createTemp('dv-solo-');
+      addTearDown(() => dir.delete(recursive: true));
+      final db = await local.Store.open(databaseFactoryFfi, '${dir.path}/t.db');
+      await db.restore(await store.exportData());
+      final games = await db.games();
+      await db.db.close();
+      return games;
+    }))!;
+    expect(copy.single.game.rules.solo, isTrue);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+    await drain(t);
   });
 
   testWidgets('dropdowns do not run into each other', (t) async {

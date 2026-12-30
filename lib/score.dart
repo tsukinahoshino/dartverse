@@ -608,7 +608,9 @@ class _ScoreState extends State<Score> {
       ),
       const Icon(Icons.emoji_events, color: gold, size: 60),
       Text(
-        '${widget.names[g.winner!]} gewinnt',
+        g.rules.solo
+            ? '${widget.names.single} · ${p.totals["darts"]} Darts'
+            : '${widget.names[g.winner!]} gewinnt',
         textAlign: TextAlign.center,
         style: Theme.of(context).textTheme.headlineSmall,
       ),

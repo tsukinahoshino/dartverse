@@ -91,8 +91,9 @@ class _TrendsState extends State<Trends> {
             rows.add((
               date: m.created,
               value: g.players[g.rules.ids.indexOf(id)].avg,
-              label:
-                  'Ø ${g.rules.ids[g.winner!] == id ? "Sieg" : "Niederlage"}',
+              label: g.rules.solo
+                  ? 'Ø Solo'
+                  : 'Ø ${g.rules.ids[g.winner!] == id ? "Sieg" : "Niederlage"}',
             ));
           }
         } else {

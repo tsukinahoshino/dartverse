@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.0.3+5
+
+- X01 lässt sich allein spielen. Ein Solo-Match zählt für Average und Checkouts, nicht als Matchsieg. Ältere App-Versionen können Backups mit Solo-Matches nicht importieren.
+
 ## 1.0.2+4
 
 - Auswahlfelder unter „Gegen Computer“, Turniere, Weitere Spiele, Einstellungen und Neues Match haben wieder Abstand.

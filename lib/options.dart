@@ -208,12 +208,12 @@ class _OptionsState extends State<Options> {
             ),
           ),
           ListTile(
-            title: const Text('Dartverse 1.0.2 · AGPL-3.0'),
+            title: const Text('Dartverse 1.0.3 · AGPL-3.0'),
             subtitle: const Text('github.com/tsukinahoshino/dartverse'),
             onTap: () => showLicensePage(
               context: context,
               applicationName: 'Dartverse',
-              applicationVersion: '1.0.2',
+              applicationVersion: '1.0.3',
             ),
           ),
         ],

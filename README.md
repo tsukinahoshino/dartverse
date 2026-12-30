@@ -1,4 +1,4 @@
-# Dartverse 1.0.2
+# Dartverse 1.0.3
 
 Lokale Darts-App mit Flutter für Android und iOS. Kostenlos, ohne Konto, Werbung oder Synchronisierungsdienst. Lizenz [AGPL-3.0](LICENSE).
 
@@ -16,7 +16,7 @@ Unten wechselt man zwischen **Online**, **Start** und **Statistik**. Start zeigt
 
 Das erste Profil ist das Hauptprofil. Unter **Profil** Namen und Bilder pflegen. **Einstellungen** enthält Standardwerte für X01, optionales Profilgewicht, Darstellung, Backup und Datenschutz. Das Gewicht verändert keine Scores.
 
-- **Neues Match** startet X01 mit 301, 501, 701 oder eigenem Startwert. Die Auswahlreihenfolge bestimmt den Anwurf. Der Wechsel pro Leg gilt auch über Setgrenzen. Best of N verwendet ein ungerades N mit Ziel N ~/ 2 + 1, auch bei mehr als zwei Spielern. First to setzt die Zielzahl direkt.
+- **Neues Match** startet X01 allein oder mit mehreren Profilen, mit 301, 501, 701 oder eigenem Startwert. Allein zählen Average, Darts, Checkouts und Legs, aber kein Matchsieg. Die Auswahlreihenfolge bestimmt den Anwurf. Der Wechsel pro Leg gilt auch über Setgrenzen. Best of N verwendet ein ungerades N mit Ziel N ~/ 2 + 1, auch bei mehr als zwei Spielern. First to setzt die Zielzahl direkt.
 - Single erlaubt alle Treffer. Master Out verlangt Double oder Triple. Bullseye ist ein Double. Ein erfolgreicher Einstieg bleibt bei Bust erhalten. Bust annulliert alle Punkte der Aufnahme. Die tatsächlich geworfenen Darts zählen weiter. Finish-Hinweise zeigen eine legale Route für die verbleibenden Darts.
 - **Weitere Spiele** enthält Highscore mit festen oder offenen Runden, Cricket (15–20 und Bull), Around the Clock (1–20 mit gewähltem Ring, optional Bull) und Shanghai (1–20 Runden). Offene Highscores und freies Training lassen sich nach einer vollständigen Runde beenden. Bei Punktgleichstand gibt es gemeinsame Sieger. In Cricket gewinnt, wer alle sieben Felder geschlossen hat und mindestens gleichauf liegt. In Shanghai gewinnt ein Single, Double und Triple auf die Rundenzahl sofort.
 - **Higher or Lower** (unter **Weitere Spiele**) spielt man allein oder reihum mit lokalen Profilen. Die erste Aufnahme jeder Person setzt ihren Zielwert. Vor jeder weiteren Aufnahme **Höher** oder **Niedriger** wählen, bis zum ersten Dart lässt sich die Wahl ändern. Richtig gibt einen Punkt und verlängert die Serie. Falsch oder gleich gibt keinen Punkt und beendet die Serie. Jede Aufnahme wird der neue Zielwert. Bei 0 und 180 erscheint nur die mögliche Richtung. Standard sind 10 gewertete Aufnahmen je Person, der Startwurf zählt nicht mit. Gewinner nach Punkten, Gleichstände sind möglich. Punkterekorde je Rundenzahl, beste Serie und Trefferquote stehen unter **Entwicklung** und werden aus den gespeicherten Partien berechnet. Die experimentelle Kamera wird in diesem Modus nicht angeboten.

@@ -115,7 +115,7 @@ class Rules {
     this.exit = Exit.double,
     this.grams,
   }) : ids = List.unmodifiable(players) {
-    if (ids.length < 2 ||
+    if (ids.isEmpty ||
         ids.toSet().length != ids.length ||
         start < 1 ||
         legs < 1 ||
@@ -146,6 +146,9 @@ class Rules {
   );
   int get legTarget => bestLegs ? legs ~/ 2 + 1 : legs;
   int get setTarget => bestSets ? sets ~/ 2 + 1 : sets;
+
+  /// Played alone: finishing is not a victory over anyone.
+  bool get solo => ids.length == 1;
   Map<String, dynamic> get json => {
     'ids': ids,
     'start': start,
@@ -342,7 +345,7 @@ class Game {
       p.sets++;
       if (p.sets >= rules.setTarget) {
         winner = turn;
-        p.add('matches');
+        if (!rules.solo) p.add('matches');
         return;
       }
       for (final other in players) {

@@ -110,7 +110,7 @@ class _SetupState extends State<Setup> {
         setState(() {
           busy = false;
           error = e is ArgumentError || e is FormatException
-              ? 'Zwei Spieler, spielbarer Score und positive Zahlen erforderlich. Best of muss ungerade sein.'
+              ? 'Mindestens ein Spieler, spielbarer Score und positive Zahlen erforderlich. Best of muss ungerade sein.'
               : 'Speichern fehlgeschlagen';
         });
       }
@@ -123,7 +123,9 @@ class _SetupState extends State<Setup> {
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text('Spieler · Auswahl bestimmt Reihenfolge'),
+        const Text(
+          'Spieler · allein oder mehrere, Auswahl bestimmt Reihenfolge',
+        ),
         for (final p in people)
           CheckboxListTile(
             value: ids.contains(p.id),

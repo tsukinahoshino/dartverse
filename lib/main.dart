@@ -494,7 +494,9 @@ class _HomeState extends State<Home> {
         ListTile(
           title: Text('${m.game.rules.start} · ${names(m).join(" / ")}'),
           subtitle: Text(
-            '${m.created.substring(0, 10)} · Sieg für ${names(m)[m.game.winner!]}',
+            m.game.rules.solo
+                ? '${m.created.substring(0, 10)} · Solo · ${m.game.history.length} Darts'
+                : '${m.created.substring(0, 10)} · Sieg für ${names(m)[m.game.winner!]}',
           ),
           onTap: () => open(Score(store, m, names(m), archive: true)),
         ),
