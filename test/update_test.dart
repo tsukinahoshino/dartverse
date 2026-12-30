@@ -112,6 +112,91 @@ void main() {
       }
     });
 
+    test(
+      'asks automatically once per interval, also after a restart',
+      () async {
+        final json = release(digest: 'sha256:${await sha([1, 2, 3])}');
+        final log = <Uri>[];
+        expect(
+          await updater(json, [1, 2, 3], log).check(automatic: true),
+          Outcome.ready,
+        );
+        expect(log, hasLength(2));
+        // A new object stands for a restarted app: it still knows the download.
+        final again = updater(json, [1, 2, 3], log);
+        expect(await again.check(automatic: true), Outcome.ready);
+        expect(await File(again.file!).readAsBytes(), [1, 2, 3]);
+        expect(log, hasLength(2));
+        // By hand it always asks.
+        expect(await again.check(), Outcome.ready);
+        expect(log, hasLength(3));
+      },
+    );
+
+    test('a failed request counts as an attempt', () async {
+      var requests = 0;
+      Updater offline() => Updater(
+        get: (url) async {
+          requests++;
+          throw const SocketException('offline');
+        },
+      );
+      expect(await offline().check(automatic: true), Outcome.failed);
+      expect(await offline().check(automatic: true), Outcome.current);
+      expect(requests, 1);
+      // Once the interval has passed, or the clock was set back, it asks again.
+      final memory = File('${dir.path}/updates/checked.json');
+      for (final shift in [
+        -const Duration(hours: 7),
+        const Duration(days: 1),
+      ]) {
+        await memory.writeAsString(
+          jsonEncode({'at': DateTime.now().add(shift).millisecondsSinceEpoch}),
+        );
+        await offline().check(automatic: true);
+      }
+      expect(requests, 3);
+    });
+
+    test('a check by hand is not swallowed by an automatic one', () async {
+      var requests = 0;
+      final u = Updater(
+        get: (url) async {
+          requests++;
+          return null;
+        },
+      );
+      await u.check();
+      final automatic = u.check(automatic: true);
+      final manual = u.check();
+      await Future.wait([automatic, manual]);
+      expect(requests, 2);
+    });
+
+    test('a server that never answers does not block the updater', () async {
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final sockets = <Socket>[];
+      server.listen((s) => sockets.add(s..listen((_) {})));
+      addTearDown(() async {
+        for (final s in sockets) {
+          s.destroy();
+        }
+        await server.close();
+      });
+      // The test binding replaces HTTP by default.
+      final mocked = HttpOverrides.current;
+      HttpOverrides.global = null;
+      addTearDown(() => HttpOverrides.global = mocked);
+      final u = Updater(
+        get: (_) => httpGet(
+          Uri.parse('http://127.0.0.1:${server.port}/'),
+          patience: const Duration(milliseconds: 300),
+        ),
+      );
+      expect(await u.check(), Outcome.failed);
+      expect(await u.check(), Outcome.failed);
+    }, timeout: const Timeout(Duration(seconds: 20)));
+
     test('no release means up to date and clears old downloads', () async {
       final old = File('${dir.path}/updates/dartverse-2.apk');
       await old.create(recursive: true);

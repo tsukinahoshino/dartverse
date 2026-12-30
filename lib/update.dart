@@ -54,26 +54,34 @@ Release? newerRelease(Object? json, int installed) {
   return null;
 }
 
-/// The body of an HTTPS GET, or null if there is nothing at [url].
-Future<Stream<List<int>>?> _get(Uri url) async {
+/// The body of an HTTPS GET, or null if there is nothing at [url]. A server
+/// that stays silent for [patience] counts as an error.
+@visibleForTesting
+Future<Stream<List<int>>?> httpGet(
+  Uri url, {
+  Duration patience = const Duration(seconds: 30),
+}) async {
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
   try {
-    final request = await client.getUrl(url);
+    final request = await client.getUrl(url).timeout(patience);
     request.headers.set(HttpHeaders.userAgentHeader, 'Dartverse');
-    final response = await request.close();
+    // The connection timeout ends once connected, this covers the answer.
+    final response = await request.close().timeout(patience);
     if (response.redirects.any(
       (r) => r.location.hasScheme && r.location.scheme != 'https',
     )) {
       throw const HttpException('Unsichere Weiterleitung');
     }
     if (response.statusCode == 404) {
-      client.close();
+      client.close(force: true);
       return null;
     }
     if (response.statusCode != 200) {
       throw HttpException('HTTP ${response.statusCode}');
     }
-    return response.timeout(const Duration(seconds: 30));
+    // Lets the running response finish and then frees the connection.
+    client.close();
+    return response.timeout(patience);
   } catch (_) {
     client.close(force: true);
     rethrow;
@@ -87,7 +95,7 @@ enum Outcome { current, ready, failed }
 class Updater extends ChangeNotifier {
   static const channel = MethodChannel('dartverse/update');
   final Future<Stream<List<int>>?> Function(Uri) get;
-  Updater({this.get = _get});
+  Updater({this.get = httpGet});
 
   Release? release;
 
@@ -96,42 +104,71 @@ class Updater extends ChangeNotifier {
   double progress = 0;
   bool failed = false;
   Future<Outcome>? _running;
-  DateTime? _checked;
+  bool _automatic = false;
+
+  /// Time between two automatic requests, whether they succeed or not.
+  static const interval = Duration(hours: 6);
 
   static bool get supported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
-  /// The check on start and on return to the app, at most every six hours.
+  /// The check on start and on return to the app.
   Future<void> auto() async {
-    final last = _checked;
-    if (!supported ||
-        last != null &&
-            DateTime.now().difference(last) < const Duration(hours: 6)) {
-      return;
-    }
-    await check();
+    if (supported) await check(automatic: true);
   }
 
-  Future<Outcome> check() =>
-      _running ??= _check().whenComplete(() => _running = null);
+  /// An [automatic] check asks GitHub at most once per [interval], also across
+  /// restarts. In between it only restores what the last answer led to.
+  Future<Outcome> check({bool automatic = false}) {
+    final before = _running;
+    // A check by hand must not settle for a running automatic one.
+    if (before != null && (automatic || !_automatic)) return before;
+    _automatic = automatic;
+    late final Future<Outcome> next;
+    next =
+        (before == null
+                ? _check(automatic)
+                : before.then((_) => _check(automatic)))
+            .whenComplete(() {
+              if (identical(_running, next)) _running = null;
+            });
+    return _running = next;
+  }
 
-  Future<Outcome> _check() async {
+  Future<Outcome> _check(bool automatic) async {
     try {
       final info = (await channel.invokeMapMethod<String, Object?>('info'))!;
-      final body = await get(latestRelease);
-      final next = body == null
-          ? null
-          : newerRelease(
-              jsonDecode(await utf8.decoder.bind(body).join()),
-              info['build'] as int,
-            );
-      _checked = DateTime.now();
+      final installed = info['build'] as int;
       final directory = Directory(info['dir'] as String);
       await directory.create(recursive: true);
+      // Not in the preferences: a backup only accepts the known entries there.
+      final memory = File('${directory.path}/checked.json');
+      var known = await _read(memory);
+      final at = known['at'];
+      final age = at is int
+          ? DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(at))
+          : null;
+      // A clock set back must not silence the check.
+      final recent = age != null && !age.isNegative && age < interval;
+      final ask = !automatic || !recent;
+      var json = known['release'];
+      if (ask) {
+        // Noted before the request, so a failure counts as well.
+        known = {...known, 'at': DateTime.now().millisecondsSinceEpoch};
+        await memory.writeAsString(jsonEncode(known));
+        final body = await get(latestRelease);
+        json = body == null
+            ? null
+            : jsonDecode(await utf8.decoder.bind(body).join());
+        await memory.writeAsString(jsonEncode({...known, 'release': json}));
+      }
+      final next = newerRelease(json, installed);
       final target = File('${directory.path}/dartverse-${next?.build}.apk');
       // Old and half finished downloads are of no further use.
       await for (final old in directory.list()) {
-        if (old.path != target.path) await old.delete(recursive: true);
+        if (old.path != target.path && old.path != memory.path) {
+          await old.delete(recursive: true);
+        }
       }
       release = next;
       file = null;
@@ -139,6 +176,11 @@ class Updater extends ChangeNotifier {
       notifyListeners();
       if (next == null) return Outcome.current;
       if (!await target.exists() || !await _matches(target, next)) {
+        if (!ask) {
+          failed = true;
+          notifyListeners();
+          return Outcome.failed;
+        }
         await _download(next, target);
       }
       file = target.path;
@@ -148,6 +190,14 @@ class Updater extends ChangeNotifier {
       failed = true;
       notifyListeners();
       return Outcome.failed;
+    }
+  }
+
+  Future<Map<String, dynamic>> _read(File memory) async {
+    try {
+      return jsonDecode(await memory.readAsString()) as Map<String, dynamic>;
+    } catch (_) {
+      return {};
     }
   }
 

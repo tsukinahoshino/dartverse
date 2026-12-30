@@ -1,5 +1,10 @@
 # Änderungen
 
+## 1.0.4+6
+
+- Updater: Die Sechs-Stunden-Grenze gilt auch nach Neustart und nach Fehlversuchen; ein bereits geladenes Update bleibt sichtbar.
+- Updater: Ein Server, der nicht antwortet, blockiert keine späteren Suchen mehr.
+
 ## 1.0.3+5
 
 - X01 lässt sich allein spielen. Ein Solo-Match zählt für Average und Checkouts, nicht als Matchsieg. Ältere App-Versionen können Backups mit Solo-Matches nicht importieren.
